@@ -46,6 +46,15 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
             : 0;
         char buf[16];
         oled_clear();
+#ifdef OLED_TYPE_096_128X64
+        oled_draw_str(16, 4, "FACTORY RESET IN", 1, true);
+        snprintf(buf, sizeof(buf), "%lu s", (unsigned long)rem_s);
+        oled_draw_str(37, 20, buf, 3, true);
+        oled_draw_rect(8, 50, 112, 10, true);
+        uint32_t fill = (btn->held_ms * 108) / BTN_FACTORY_RESET_MS;
+        if (fill > 108) fill = 108;
+        oled_fill_rect(10, 52, (int)fill, 6, true);
+#else
         oled_draw_str(6, 2, "RESET IN", 1, true);
         snprintf(buf, sizeof(buf), "%lu s", (unsigned long)rem_s);
         oled_draw_str(22, 14, buf, 2, true);
@@ -53,6 +62,7 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
         uint32_t fill = (btn->held_ms * 64) / BTN_FACTORY_RESET_MS;
         if (fill > 64) fill = 64;
         oled_fill_rect(4, 34, (int)fill, 3, true);
+#endif
         oled_flush();
         return;
     }
@@ -115,12 +125,9 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
         snprintf(time_buf, sizeof(time_buf), "--:--");
     }
 
-    // Big HH:MM (5 chars * 12px = 60px -> centered at x=6)
-    oled_draw_str(6, 2, time_buf, 2, true);
-
     // Middle status line
     const char *st_label = "OK";
-    if (ws.state == WIFI_STATE_STA_CONNECTING)      st_label = "WIFI...";
+    if (ws.state == WIFI_STATE_STA_CONNECTING)           st_label = "WIFI...";
     else if (cs.run_state == CLOCK_STATE_NEEDS_TIME_SET) st_label = "ADJ TIME";
     else if (cs.run_state == CLOCK_STATE_WAITING_NTP)    st_label = "ERR NTP";
     else if (cs.run_state == CLOCK_STATE_DISABLED)       st_label = "PAUSED";
@@ -128,9 +135,7 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
     else if (cs.run_state == CLOCK_STATE_PAUSED_NEXT_DAY) st_label = "HOLD>MAX";
     else if (cs.run_state == CLOCK_STATE_CATCHING_UP)    st_label = "SYNCING";
 
-    oled_draw_str(2, 20, st_label, 1, true);
-
-    // Bottom info line: pulse mode + polarity + DST
+    // Pulse mode + polarity + DST
     char bottom[16];
     if (cs.pulse_mode == PULSE_MODE_SINGLE) {
         snprintf(bottom, sizeof(bottom), "1P(%c) %s",
@@ -140,7 +145,26 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
         snprintf(bottom, sizeof(bottom), "2P(+-)%s",
                  cs.is_dst ? "DST" : "STD");
     }
+
+#ifdef OLED_TYPE_096_128X64
+    // Full 128x64 layout: big 3x centered HH:MM (5 chars * 18px = 90px -> x=19)
+    oled_draw_str(19, 4, time_buf, 3, true);
+    oled_fill_rect(4, 30, 120, 1, true);
+    oled_draw_str(4, 36, st_label, 1, true);
+    int bx = 124 - (int)strlen(bottom) * 6;
+    if (bx < 56) bx = 56;
+    oled_draw_str(bx, 36, bottom, 1, true);
+    if (ws.state == WIFI_STATE_STA_CONNECTED && ws.ip_str[0] != '\0') {
+        oled_draw_str(4, 51, ws.ip_str, 1, true);
+    } else {
+        oled_draw_str(4, 51, "SOLARI AUTOPILOT", 1, true);
+    }
+#else
+    // Compact 72x40 layout: 2x centered HH:MM (5 chars * 12px = 60px -> x=6)
+    oled_draw_str(6, 2, time_buf, 2, true);
+    oled_draw_str(2, 20, st_label, 1, true);
     oled_draw_str(2, 31, bottom, 1, true);
+#endif
 
     oled_flush();
 }

@@ -217,7 +217,7 @@ esp_err_t oled_init(void) {
     s_powered_on = true;
     oled_clear();
     oled_flush();
-    ESP_LOGI(TAG, "OLED 72x40 initialized on SDA=GPIO%d SCL=GPIO%d", PIN_OLED_SDA, PIN_OLED_SCL);
+    ESP_LOGI(TAG, "OLED %dx%d initialized on SDA=GPIO%d SCL=GPIO%d", OLED_WIDTH, OLED_HEIGHT, PIN_OLED_SDA, PIN_OLED_SCL);
     return ESP_OK;
 }
 
