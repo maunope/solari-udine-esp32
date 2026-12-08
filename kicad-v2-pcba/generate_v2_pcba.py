@@ -392,7 +392,9 @@ def write_kicad_pcb():
         f'  (gr_arc (start 0 {r}) (mid {r-r*0.7071:.4f} {r-r*0.7071:.4f}) (end {r} 0) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (uuid "{uid()}"))',
         f'  (gr_rect (start {OLED_X0} {OLED_Y0}) (end {OLED_X0+OLED_W} {OLED_Y0+OLED_H}) (stroke (width 0.15) (type dash)) (fill none) (layer "F.Fab") (uuid "{uid()}"))',
         # Studio-clean Silkscreen (ONLY human-readable functional labels, ALL placed in open green space, ZERO pad overlap!)
-        f'  (gr_text "SOLARI UDINE AUTOPILOT v2.5" (at 34.0 22.0 0) (layer "B.SilkS") (effects (font (size 1.6 1.6) (thickness 0.25)) (justify mirror)) (uuid "{uid()}"))',
+        f'  (gr_text "SOLARI UDINE AUTOPILOT v2.5" (at 38.0 32.6 0) (layer "B.SilkS") (effects (font (size 1.2 1.2) (thickness 0.20)) (justify mirror)) (uuid "{uid()}"))',
+        f'  (gr_text "2026" (at 38.0 35.5 0) (layer "B.SilkS") (effects (font (size 1.3 1.3) (thickness 0.22)) (justify mirror)) (uuid "{uid()}"))',
+        f'  (gr_text "github.com/maunope/solari-udine-esp32" (at 38.0 38.4 0) (layer "B.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "5V USB" (at 4.4 18.2 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))) (uuid "{uid()}"))',
         f'  (gr_text "COIL" (at 64.2 19.6 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))) (uuid "{uid()}"))',
         f'  (gr_text "GND 3V3 SCL SDA" (at 38.0 2.5 0) (layer "F.SilkS") (effects (font (size 0.85 0.85) (thickness 0.15))) (uuid "{uid()}"))',
@@ -403,6 +405,65 @@ def write_kicad_pcb():
         f'  (gr_text "12V" (at 53.7 35.6 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.16))) (uuid "{uid()}"))',
         f'  (gr_text "24V" (at 59.3 35.6 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.16))) (uuid "{uid()}"))',
     ])
+
+    # Back silkscreen QR code (https://github.com/maunope/solari-udine-esp32), horizontally mirrored
+    # for B.SilkS so it scans un-mirrored from the back; white silkscreen background + dark soldermask modules!
+    QR_REPO_MATRIX = [
+        "0000000000000000000000000000000",
+        "0111111101100010011111011111110",
+        "0100000100000001000100010000010",
+        "0101110101001111000011010111010",
+        "0101110101101011101001010111010",
+        "0101110101111011110010010111010",
+        "0100000100100101001111010000010",
+        "0111111101010101010101011111110",
+        "0000000000101001011101000000000",
+        "0111100101000001001110100111010",
+        "0011100010100000010011011100010",
+        "0101010110000000011000101001100",
+        "0001101010001111000011110100010",
+        "0011100111101010001010000011000",
+        "0001110011111011101010010001110",
+        "0000011100010111000111010001110",
+        "0110111001110101100011111100100",
+        "0000000100011010100011000110100",
+        "0010111010100110101000001011100",
+        "0100110101101101101001011101000",
+        "0001001001010100101100011101000",
+        "0010000110101001001101111111000",
+        "0000000001000101010001000111110",
+        "0111111100101011010011010110100",
+        "0100000100101011010101000110110",
+        "0101110100110011101001111101010",
+        "0101110101000000110010101110010",
+        "0101110101100110011101001001010",
+        "0100000101001100110001101010100",
+        "0111111101001111100111110000100",
+        "0000000000000000000000000000000",
+    ]
+    qr_n = len(QR_REPO_MATRIX)
+    qr_mod = 0.48  # 31 * 0.48 = 14.88 mm square (crisp JLCPCB white silkscreen)
+    qr_cx, qr_cy = 38.0, 18.0
+    qr_right = qr_cx + (qr_n * qr_mod) / 2.0
+    qr_top = qr_cy - (qr_n * qr_mod) / 2.0
+    for r, row in enumerate(QR_REPO_MATRIX):
+        y0 = qr_top + r * qr_mod
+        y1 = y0 + qr_mod
+        c = 0
+        while c < qr_n:
+            if row[c] == "0":
+                c0 = c
+                while c < qr_n and row[c] == "0":
+                    c += 1
+                # Mirror horizontally so back view reads left-to-right!
+                x0 = qr_right - c * qr_mod
+                x1 = qr_right - c0 * qr_mod
+                lines.append(
+                    f'  (gr_rect (start {x0:.4f} {y0:.4f}) (end {x1:.4f} {y1:.4f}) '
+                    f'(stroke (width 0) (type default)) (fill solid) (layer "B.SilkS") (uuid "{uid()}"))'
+                )
+            else:
+                c += 1
 
     for idx, (mx, my) in enumerate(M3_HOLES, 1):
         lines.append(f'''  (footprint "MountingHole:M3_3.2mm" (layer "F.Cu") (at {mx} {my}) (uuid "{uid()}")

@@ -1,5 +1,5 @@
 (kicad_sch (version 20231120) (generator "solari_v2_pcba_gen")
-  (uuid "0fe739c4-8a94-433d-8665-15eb1bbfebbf")
+  (uuid "64e1ab89-1ae7-4cdd-acf2-7da5db86b41b")
   (paper "A4")
   (title_block
     (title "Solari Udine AutoPilot v2.4 — Full-SMT 12V/24V PCBA")
@@ -10,6 +10,6 @@
   (text "SOLARI UDINE AUTOPILOT v2.4 (76x44 mm, FULL-SMT PCBA)\n\n- USB-C Flashing: CC1/CC2 5.1k, D+/D- -> IO19/IO18, IO2+IO8 10k pull-ups, IO9 BOOT + EN RST\n- LEDs: LED1 Green (RUN, GPIO8), LED2 Red (TX/Flash, GPIO21/U0TXD)\n- 12V/24V Switch (SW3 MSK-12C02): 12V open=12.30V fail-safe, 24V closed=24.00V exact"
     (exclude_from_sim no) (at 25 25 0)
     (effects (font (size 2.0 2.0)) (justify left top))
-    (uuid "4e850ad0-64a8-46dc-90de-115a6bc4dc87")
+    (uuid "2c7d51b4-bdc7-4431-95d7-4f347ed55866")
   )
 )
