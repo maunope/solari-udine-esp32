@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "author": "maunope",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-c3-devkitm-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled",
+      "top": -150,
+      "left": 10,
+      "attrs": { "i2cAddress": "0x3c" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "sw_qr",
+      "top": 120,
+      "left": -150,
+      "attrs": { "color": "yellow", "label": "QR / BOOT (IO9)" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_run",
+      "top": 20,
+      "left": -150,
+      "attrs": { "color": "green", "label": "RUN (IO8)" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_run",
+      "top": 60,
+      "left": -150,
+      "attrs": { "value": "1000" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_coil_pos",
+      "top": 20,
+      "left": 210,
+      "attrs": { "color": "orange", "label": "COIL + (IN1/IO3)" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_pos",
+      "top": 60,
+      "left": 210,
+      "attrs": { "value": "330" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_coil_neg",
+      "top": 110,
+      "left": 210,
+      "attrs": { "color": "cyan", "label": "COIL - (IN2/IO4)" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_neg",
+      "top": 150,
+      "left": 210,
+      "attrs": { "value": "330" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "oled:GND", "esp:GND.1", "black", [] ],
+    [ "oled:VCC", "esp:3V3.1", "red", [] ],
+    [ "oled:SCL", "esp:6", "blue", [] ],
+    [ "oled:SDA", "esp:5", "green", [] ],
+    [ "sw_qr:1.l", "esp:9", "yellow", [] ],
+    [ "sw_qr:2.l", "esp:GND.2", "black", [] ],
+    [ "esp:3V3.1", "r_run:1", "red", [] ],
+    [ "r_run:2", "led_run:A", "red", [] ],
+    [ "led_run:C", "esp:8", "green", [] ],
+    [ "esp:3", "r_pos:1", "orange", [] ],
+    [ "r_pos:2", "led_coil_pos:A", "orange", [] ],
+    [ "led_coil_pos:C", "esp:GND.3", "black", [] ],
+    [ "esp:4", "r_neg:1", "cyan", [] ],
+    [ "r_neg:2", "led_coil_neg:A", "cyan", [] ],
+    [ "led_coil_neg:C", "esp:GND.3", "black", [] ]
+  ],
+  "dependencies": {}
+}
