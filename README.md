@@ -4,6 +4,35 @@ Minimalist, WiFi-connected controller for electromechanical **Solari Udine** fli
 
 Successor to [solariUdineAutoPilotArduino](https://github.com/maunope/solariUdineAutoPilotArduino), redesigned from scratch to eliminate external RTC, external EEPROM, and the 555 hardware timer while adding WiFi provisioning via OLED QR code, NTP + automatic DST, wear-leveled internal Flash persistence, and a mobile-friendly Web UI.
 
+## Web Interface
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/web-ui-control.png" alt="Web UI Control" width="340"/><br/><sub><b>Control &amp; Live Split-Flap Status</b></sub></td>
+    <td align="center"><img src="docs/images/web-ui-settings.png" alt="Web UI Settings" width="340"/><br/><sub><b>Pulse, DST, Timezone &amp; OLED Settings</b></sub></td>
+  </tr>
+</table>
+
+## Hardware Editions
+
+This repository maintains **two hardware tracks** side by side, both supported by the same firmware:
+
+### 1. v2.5 Full-SMT JLCPCB PCBA (`kicad-v2-pcba/`, 68 × 44 mm)
+All-in-one single-side SMT board ready for **JLCPCB Economic PCBA** (KiCad 9 DRC verified, `0` shorts, `BOM.csv`, `CPL.csv`, and `solari-v2-pcba-gerbers.zip` included):
+- **MCU & Native USB-C**: `ESP32-C3-MINI-1-N4` with native USB-Serial/JTAG flashing (`IO2`/`IO8` pull-ups + `QR/BOOT` & `RST` buttons) and `AMS1117-3.3` LDO.
+- **12V / 24V Switchable Boost**: `MT3608` boost converter with onboard 2-way slide switch (`SW3`) selecting `12.3V` (fail-safe open) or `24.0V` exact.
+- **MOSFET H-Bridge**: TI `DRV8870DDAR` (45V, 3.6A) with compact `3.5 mm` coil screw terminal (`KF350-3.5-2P`).
+- **Status LEDs & OLED**: Dual LEDs (`RUN` green on `GPIO8`, `TX` red on `GPIO21/U0TXD`), 4-pin I2C header `J3`, and 4× M2 (`23.0 × 23.5 mm`) standoff holes for a standard `0.96" 128×64` OLED.
+
+![v2.5 Full-SMT PCBA Layout](docs/images/pcba-v2.5-full-smt.png)
+
+### 2. v1.5 DIY Breakout PCB (`kicad/`, 84 × 36 mm) + 3D Enclosure (`case/`)
+Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED** + **L293D DIP-16** + **MT3608 USB boost**), with 4× M3 mounting holes and a snap-fit 3D-printable enclosure (`solari_case_base.stl` + `solari_case_lid.stl`):
+
+![v1.5 Breakout PCB Layout](docs/images/pcb-v1.5-breakout.png)
+
+![v1.5 3D-Printable Enclosure](docs/images/case-v1.5-enclosure.png)
+
 ## Key Features
 
 - **Ultra-minimal BOM**: ESP32-C3 0.42" OLED board + L293D H-Bridge (both channels paralleled for 1.2A drive) + MT3608 USB 5V-to-24V boost converter + 3 decoupling capacitors + 1 pull-down resistor.
@@ -24,25 +53,30 @@ Successor to [solariUdineAutoPilotArduino](https://github.com/maunope/solariUdin
 
 ```text
 solari-udine-esp32/
-├── platformio.ini          # PlatformIO ESP-IDF v5.5 configuration
+├── platformio.ini          # PlatformIO ESP-IDF v5.5 envs (v1.5 OLED & v2.5 PCBA)
 ├── partitions.csv          # 4MB flash layout with 128KB clock_state ring-buffer
 ├── sdkconfig.defaults      # USB Serial/JTAG console, no PM sleep, HTTP/SNTP defaults
 ├── src/                    # Native ESP-IDF C firmware + embedded Web UI
-├── kicad/                  # KiCad 8 schematic, PCB, and custom footprints
+├── kicad/                  # v1.5 DIY Breakout PCB (84x36mm) + Gerbers
+├── kicad-v2-pcba/          # v2.5 Full-SMT JLCPCB PCBA (68x44mm) + BOM/CPL/Gerbers
+├── case/                   # 3D-printable snap-fit enclosure for v1.5 (OpenSCAD + STLs)
 └── docs/
+    ├── images/             # PCB layouts, 3D enclosure preview & Web UI screenshots
     ├── HARDWARE.md         # BOM, pinout, wiring, perfboard/PCB build & power notes
-    ├── ARCHITECTURE.md     # Flash wear-leveling math, OLED 72x40 QR & state machine
+    ├── ARCHITECTURE.md     # Flash wear-leveling math, OLED QR & state machine
     └── USAGE.md            # First-time setup, Web UI, API reference & troubleshooting
 ```
 
 ## Quick Start (PlatformIO)
 
 1. Open this folder in **VS Code** with the **PlatformIO IDE** extension installed (or use the `pio` CLI).
-2. Connect the **ESP32-C3 0.42" OLED** via its USB-C port (**disconnect the MT3608 USB cable while flashing**).
-3. Build and upload:
+2. Build and upload for your hardware edition:
    ```bash
-   pio run -t upload
-   pio device monitor
+   # v1.5 DIY Breakout (ESP32-C3 0.42" OLED + L293D)
+   pio run -e esp32-c3-oled -t upload
+
+   # v2.5 Full-SMT PCBA (ESP32-C3-MINI-1 + DRV8870 + 0.96" OLED)
+   pio run -e esp32-c3-v2-pcba -t upload
    ```
 4. Disconnect ESP32-C3 USB-C, verify the MT3608 output is adjusted to **24.0 V** with a multimeter, connect the Solari coil, and power the board via the MT3608 USB port.
 5. Connect to WiFi `Solari-Autopilot`, scan the QR code on the OLED (or browse to `http://192.168.4.1`), configure your WiFi network, and set the physical time shown on your flip clock.
