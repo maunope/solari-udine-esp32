@@ -1,6 +1,6 @@
 [wokwi]
 version = 1
-firmware = '.pio/build/esp32-c3-v2-pcba/firmware.bin'
+firmware = '.pio/build/esp32-c3-v2-pcba/flash_image.bin'
 elf = '.pio/build/esp32-c3-v2-pcba/firmware.elf'
 
 [[net.forward]]
