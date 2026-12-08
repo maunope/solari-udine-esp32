@@ -47,9 +47,10 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
         char buf[16];
         oled_clear();
 #ifdef OLED_TYPE_096_128X64
+        // Top 16px (y=0..15) is yellow on dual-color 0.96" OLEDs; bottom 48px (y=16..63) is blue
         oled_draw_str(16, 4, "FACTORY RESET IN", 1, true);
         snprintf(buf, sizeof(buf), "%lu s", (unsigned long)rem_s);
-        oled_draw_str(37, 20, buf, 3, true);
+        oled_draw_str(37, 21, buf, 3, true);
         oled_draw_rect(8, 50, 112, 10, true);
         uint32_t fill = (btn->held_ms * 108) / BTN_FACTORY_RESET_MS;
         if (fill > 108) fill = 108;
@@ -147,17 +148,21 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
     }
 
 #ifdef OLED_TYPE_096_128X64
-    // Full 128x64 layout: big 3x centered HH:MM (5 chars * 18px = 90px -> x=19)
-    oled_draw_str(19, 4, time_buf, 3, true);
-    oled_fill_rect(4, 30, 120, 1, true);
-    oled_draw_str(4, 36, st_label, 1, true);
+    // Dual-color 0.96" 128x64 layout (y=0..15 yellow header, y=16..63 blue main area):
+    // Top yellow bar: status (left) + pulse mode / DST (right)
+    oled_draw_str(4, 4, st_label, 1, true);
     int bx = 124 - (int)strlen(bottom) * 6;
     if (bx < 56) bx = 56;
-    oled_draw_str(bx, 36, bottom, 1, true);
+    oled_draw_str(bx, 4, bottom, 1, true);
+    // Main blue zone: big 3x centered HH:MM (y=21..42, never crosses y=15/16 color gap)
+    oled_draw_str(19, 21, time_buf, 3, true);
+    // Bottom blue line: LAN IP or title
     if (ws.state == WIFI_STATE_STA_CONNECTED && ws.ip_str[0] != '\0') {
-        oled_draw_str(4, 51, ws.ip_str, 1, true);
+        int ipx = (128 - (int)strlen(ws.ip_str) * 6) / 2;
+        if (ipx < 2) ipx = 2;
+        oled_draw_str(ipx, 52, ws.ip_str, 1, true);
     } else {
-        oled_draw_str(4, 51, "SOLARI AUTOPILOT", 1, true);
+        oled_draw_str(16, 52, "SOLARI AUTOPILOT", 1, true);
     }
 #else
     // Compact 72x40 layout: 2x centered HH:MM (5 chars * 12px = 60px -> x=6)

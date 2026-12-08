@@ -305,9 +305,49 @@ bool oled_draw_qr_screen(const char *payload, const char *line1, const char *lin
 
     oled_clear();
 
-    // Auto-scale QR to 2x on 0.96" 128x64 OLED for effortless scanning
-    int scale = (OLED_HEIGHT >= 64 && (qr.size * 2 + 8) <= OLED_HEIGHT) ? 2 : 1;
+#ifdef OLED_TYPE_096_128X64
+    // Dual-color 0.96" 128x64 layout: keep QR 100% inside blue zone (y=16..63) so the
+    // yellow/blue physical gap at y=15/16 never splits the QR code!
+    int scale = ((qr.size * 2 + 4) <= 48) ? 2 : 1;
     int qr_px = qr.size * scale;
+    int qz = (48 - qr_px) / 2;
+    if (qz > 3) qz = 3;
+    if (qz < 2) qz = 2;
+    int box = qr_px + 2 * qz;
+    int ox = 2;
+    int oy = 16 + (48 - box) / 2;
+    if (oy < 16) oy = 16;
+
+    // Top yellow header bar (y=0..15)
+    if (line1) oled_draw_str(4, 4, line1, 1, true);
+    if (line2) {
+        int l2x = 124 - (int)strlen(line2) * 6;
+        if (l2x < 52) l2x = 52;
+        oled_draw_str(l2x, 4, line2, 1, true);
+    }
+
+    // Draw bright quiet-zone background + dark QR modules inside blue zone
+    oled_fill_rect(ox, oy, box, box, true);
+    for (int y = 0; y < qr.size; y++) {
+        for (int x = 0; x < qr.size; x++) {
+            if (qrcode_get_module(&qr, x, y)) {
+                if (scale == 1) {
+                    oled_set_pixel(ox + qz + x, oy + qz + y, false);
+                } else {
+                    oled_fill_rect(ox + qz + x * scale, oy + qz + y * scale, scale, scale, false);
+                }
+            }
+        }
+    }
+
+    // Remaining info lines in blue zone to the right of the QR box
+    int tx = ox + box + 5;
+    if (tx < OLED_WIDTH - 5) {
+        if (line3) oled_draw_str(tx, 24, line3, 1, true);
+        if (line4) oled_draw_str(tx, 38, line4, 1, true);
+    }
+#else
+    int qr_px = qr.size;
     int qz = (OLED_HEIGHT - qr_px) / 2;
     if (qz > 4) qz = 4;
     if (qz < 2) qz = 2;
@@ -322,25 +362,20 @@ bool oled_draw_qr_screen(const char *payload, const char *line1, const char *lin
     for (int y = 0; y < qr.size; y++) {
         for (int x = 0; x < qr.size; x++) {
             if (qrcode_get_module(&qr, x, y)) {
-                if (scale == 1) {
-                    oled_set_pixel(ox + qz + x, oy + qz + y, false);
-                } else {
-                    oled_fill_rect(ox + qz + x * scale, oy + qz + y * scale, scale, scale, false);
-                }
+                oled_set_pixel(ox + qz + x, oy + qz + y, false);
             }
         }
     }
 
     // Draw info lines to the right of the QR box
-    int tx = box + (scale > 1 ? 4 : 2);
-    int y_step = (OLED_HEIGHT >= 64) ? 14 : 10;
-    int y_off = (OLED_HEIGHT >= 64) ? 6 : 1;
+    int tx = box + 2;
     if (tx < OLED_WIDTH - 5) {
-        if (line1) oled_draw_str(tx, y_off + 0 * y_step, line1, 1, true);
-        if (line2) oled_draw_str(tx, y_off + 1 * y_step, line2, 1, true);
-        if (line3) oled_draw_str(tx, y_off + 2 * y_step, line3, 1, true);
-        if (line4) oled_draw_str(tx, y_off + 3 * y_step, line4, 1, true);
+        if (line1) oled_draw_str(tx, 1,  line1, 1, true);
+        if (line2) oled_draw_str(tx, 11, line2, 1, true);
+        if (line3) oled_draw_str(tx, 21, line3, 1, true);
+        if (line4) oled_draw_str(tx, 31, line4, 1, true);
     }
+#endif
 
     return true;
 }
