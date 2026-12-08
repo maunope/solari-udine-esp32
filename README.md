@@ -31,6 +31,8 @@ Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED**
 
 ![v1.5 Breakout PCB Layout](docs/images/pcb-v1.5-breakout.png)
 
+> **Note:** The 3D-printable enclosure (`case/`) is still untested on a physical printer — fit tolerances and snap-fit catches may require minor adjustments after the first test print.
+
 ![v1.5 3D-Printable Enclosure](docs/images/case-v1.5-enclosure.png)
 
 ## Key Features
