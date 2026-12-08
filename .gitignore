@@ -1,0 +1,13 @@
+.pio/
+.vscode/
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*-backups/
+fp-info-cache
+.DS_Store
+__pycache__/
+*.pyc

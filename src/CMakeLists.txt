@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "nvs_config.c"
+        "flash_journal.c"
+        "motor_driver.c"
+        "clock_engine.c"
+        "oled_72x40.c"
+        "qrcodegen.c"
+        "button_handler.c"
+        "wifi_manager.c"
+        "web_server.c"
+    INCLUDE_DIRS
+        "."
+)

@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solari Udine AutoPilot</title>
+<style>
+:root{--bg:#0e1014;--card:#181c23;--border:#2a303c;--txt:#e6eaf0;--muted:#8c96a8;--accent:#f0a500;--ok:#2ecc71;--warn:#f39c12;--err:#e74c3c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45;padding:14px;max-width:640px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:14px}
+header h1{font-size:1.05rem;letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+.hdr-right{display:flex;align-items:center;gap:8px}
+.lang-sw{display:flex;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.lang-sw button{padding:3px 7px;background:var(--card);border:none;color:var(--muted);font-size:.72rem;font-weight:700;cursor:pointer}
+.lang-sw button.active{background:var(--accent);color:#111}
+.badge{display:inline-block;padding:3px 8px;border-radius:4px;font-size:.73rem;font-weight:700;letter-spacing:.04em;background:#262c38;color:var(--txt)}
+.badge.ok{background:#163d28;color:var(--ok)}.badge.warn{background:#423012;color:var(--warn)}.badge.err{background:#441818;color:var(--err)}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{flex:1;padding:9px;background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:6px;cursor:pointer;font-weight:600;font-size:.85rem}
+.tabs button.active{border-color:var(--accent);color:var(--accent);background:#201d15}
+.panel{display:none}.panel.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px}
+.card h2{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:10px}
+.flap-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.flap{background:#090b0e;border:1px solid #2e3440;border-radius:6px;padding:10px 8px 12px;text-align:center}
+.flap .lbl{font-size:.7rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em;margin-bottom:6px}
+.flap .val{position:relative;display:block;font-family:"SFMono-Regular",Consolas,monospace;font-size:2rem;line-height:1.15;font-weight:700;letter-spacing:.06em;padding:3px 0;background:linear-gradient(180deg,#13171f 0%,#13171f 49%,#0b0e13 51%,#0b0e13 100%);border-radius:4px}
+.flap .val::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#090b0e;box-shadow:0 1px 0 rgba(255,255,255,.07);pointer-events:none}
+.kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #222731;font-size:.86rem;gap:8px}
+.kv:last-child{border-bottom:none}
+.kv span:first-child{color:var(--muted)}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+button.btn{padding:10px 12px;border-radius:6px;border:1px solid var(--border);background:#232934;color:var(--txt);font-weight:600;font-size:.86rem;cursor:pointer;width:100%}
+button.btn:hover{border-color:var(--accent)}
+button.btn.primary{background:var(--accent);color:#111;border-color:var(--accent)}
+button.btn.danger{background:#471919;color:#ff8a8a;border-color:#7a2626}
+label{display:block;font-size:.8rem;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--border);background:#0f1217;color:var(--txt);font-size:.9rem}
+.chk-row{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:9px 10px;background:#11141b;border:1px solid var(--border);border-radius:6px}
+.chk-row input{width:18px;height:18px;accent-color:var(--accent);flex-shrink:0}
+.chk-row span{font-size:.84rem;color:var(--txt)}
+.hint{font-size:.76rem;color:var(--muted);margin-top:4px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.net-list{margin:8px 0;max-height:170px;overflow-y:auto;border:1px solid var(--border);border-radius:6px}
+.net-item{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #222731;cursor:pointer;font-size:.86rem}
+.net-item:hover{background:#232934}
+.net-item:last-child{border-bottom:none}
+.toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#232934;border:1px solid var(--accent);color:var(--txt);padding:8px 14px;border-radius:6px;font-size:.84rem;display:none;z-index:99}
+</style>
+</head>
+<body>
+<header>
+  <h1>Solari Udine AutoPilot</h1>
+  <div class="hdr-right">
+    <div class="lang-sw">
+      <button id="langIt" onclick="setLang('it')">IT</button>
+      <button id="langEn" onclick="setLang('en')">EN</button>
+    </div>
+    <span id="hdrBadge" class="badge">...</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="active" data-i18n="tab_ctrl" onclick="showTab('ctrl',this)">Controllo</button>
+  <button data-i18n="tab_cfg" onclick="showTab('cfg',this)">Impostazioni</button>
+  <button data-i18n="tab_wifi" onclick="showTab('wifi',this)">WiFi &amp; Sistema</button>
+</div>
+
+<div id="tab-ctrl" class="panel active">
+  <div class="card">
+    <div class="flap-row">
+      <div class="flap">
+        <div class="lbl" data-i18n="ntp_time">Ora Locale NTP</div>
+        <div id="ntpTime" class="val">--:--</div>
+      </div>
+      <div class="flap">
+        <div class="lbl" data-i18n="clk_time">Orologio Solari</div>
+        <div id="clkTime" class="val">--:--</div>
+      </div>
+    </div>
+    <div class="kv"><span data-i18n="lbl_state">Stato Motore</span><strong id="stState">-</strong></div>
+    <div class="kv"><span id="lblMode" data-i18n="lbl_mode">Modalita / Prossima Polarita</span><strong id="stMode">-</strong></div>
+    <div class="kv"><span data-i18n="lbl_diff">Scarto / Ora Legale</span><strong id="stDiff">-</strong></div>
+    <div class="kv"><span data-i18n="lbl_pulses">Impulsi Totali</span><strong id="stPulses">-</strong></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="hdr_manual">Controllo Manuale &amp; Allineamento</h2>
+    <div class="btn-grid">
+      <button class="btn primary" data-i18n="btn_pulse" onclick="apiPost('/api/clock/pulse',{},t('msg_pulse'))">+1 Min Impulso</button>
+      <button class="btn" data-i18n="btn_flip" onclick="apiPost('/api/clock/flip',{},t('msg_flip'))">Metti in Fase (+/-)</button>
+      <button class="btn" data-i18n="btn_align" onclick="apiPost('/api/clock/align',{},t('msg_align'))">Allinea a NTP</button>
+      <button id="btnToggleMotor" class="btn" onclick="toggleMotor()">Pausa Motore</button>
+    </div>
+    <div class="hint" data-i18n="hint_phase">Modalita singolo impulso: se "+1 Min" non muove la paletta, clicca "Metti in Fase (+/-)" per invertire la polarita del prossimo impulso senza cambiare l'ora salvata.</div>
+    <label data-i18n="lbl_set_time">Calibra ora fisica (inserisci l'ora mostrata ora dalle palette; poi il controller recupera automaticamente gli scarti)</label>
+    <div class="row2">
+      <input id="setTimeInput" type="time" value="12:00">
+      <button class="btn" data-i18n="btn_save_time" onclick="setPhysicalTime()">Salva Ora Orologio</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="hdr_flash">Flash Wear-Leveling &amp; Hardware</h2>
+    <div class="kv"><span data-i18n="lbl_jrn_health">Stato Journal</span><strong id="stJrnHealth">-</strong></div>
+    <div class="kv"><span data-i18n="lbl_jrn_slot">Posizione Ring-Buffer</span><strong id="stJrnSlot">-</strong></div>
+    <div class="kv"><span data-i18n="lbl_jrn_wear">Scritture / Cicli Erase</span><strong id="stJrnWear">-</strong></div>
+    <div class="kv"><span>WiFi / IP / RSSI</span><strong id="stWifi">-</strong></div>
+  </div>
+</div>
+
+<div id="tab-cfg" class="panel">
+  <div class="card">
+    <h2 data-i18n="hdr_motor_cfg">Impostazioni Motore &amp; Impulsi</h2>
+    <label data-i18n="lbl_pulse_mode">Modalita Impulso</label>
+    <select id="cfgPulseMode">
+      <option value="single" data-i18n="opt_single">Singolo Impulso (Alternato +24V / -24V)</option>
+      <option value="double" data-i18n="opt_double">Doppio Impulso (+24V poi -24V a ogni minuto)</option>
+    </select>
+    <div class="row2">
+      <div>
+        <label data-i18n="lbl_pulse_ms">Durata Impulso (ms)</label>
+        <input id="cfgPulseMs" type="number" min="100" max="1500" step="50">
+      </div>
+      <div>
+        <label data-i18n="lbl_double_gap">Pausa Doppio Impulso (ms)</label>
+        <input id="cfgDoubleGap" type="number" min="50" max="2000" step="50">
+      </div>
+    </div>
+    <div class="row2">
+      <div>
+        <label data-i18n="lbl_min_int">Intervallo Minimo Impulsi (ms)</label>
+        <input id="cfgMinInt" type="number" min="1000" max="10000" step="500">
+      </div>
+      <div>
+        <label data-i18n="lbl_max_cat">Recupero Massimo (min, 0=illimitato)</label>
+        <input id="cfgMaxCat" type="number" min="0" max="720" step="10">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="hdr_time_cfg">Ora, Cambio Ora Legale (DST) &amp; OLED</h2>
+    <div class="chk-row">
+      <input id="cfgDstEn" type="checkbox" checked>
+      <span data-i18n="lbl_dst_auto">Cambio automatico Ora Solare / Ora Legale (DST)</span>
+    </div>
+    <div class="hint" data-i18n="hint_dst">In primavera avanza automaticamente di +60 min; in autunno ferma l'orologio per 60 min finche l'ora reale non lo riaggancia.</div>
+    <label data-i18n="lbl_tz_preset">Preset Fuso Orario</label>
+    <select id="tzPreset" onchange="if(this.value)document.getElementById('cfgTz').value=this.value">
+      <option value="" data-i18n="opt_tz_pick">-- Seleziona preset --</option>
+      <option value="CET-1CEST,M3.5.0,M10.5.0/3" data-i18n="opt_tz_cet">Europa / Roma, Milano, Berlino, Parigi (CET/CEST)</option>
+      <option value="GMT0BST,M3.5.0/1,M10.5.0" data-i18n="opt_tz_uk">Europa / Londra (GMT/BST)</option>
+      <option value="UTC0" data-i18n="opt_tz_utc">UTC (Nessuna Ora Legale)</option>
+      <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern (EST/EDT)</option>
+      <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (PST/PDT)</option>
+    </select>
+    <label data-i18n="lbl_tz_posix">Stringa Timezone POSIX</label>
+    <input id="cfgTz" type="text">
+    <label data-i18n="lbl_ntp_srv">Server NTP</label>
+    <input id="cfgNtp" type="text">
+    <div class="row2">
+      <div>
+        <label data-i18n="lbl_oled_br">Luminosita OLED (10-255)</label>
+        <input id="cfgOledBr" type="number" min="10" max="255">
+      </div>
+      <div>
+        <label data-i18n="lbl_oled_to">Spegnimento OLED (sec, 0=sempre acceso)</label>
+        <input id="cfgOledTo" type="number" min="0" max="3600">
+      </div>
+    </div>
+    <label data-i18n="lbl_sleep_to">Light Sleep dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT)</label>
+    <input id="cfgSleepTo" type="number" min="0" max="3600" step="30">
+    <div style="margin-top:12px">
+      <button class="btn primary" data-i18n="btn_save_cfg" onclick="saveConfig()">Salva Impostazioni</button>
+    </div>
+  </div>
+</div>
+
+<div id="tab-wifi" class="panel">
+  <div class="card">
+    <h2 data-i18n="hdr_wifi">Configurazione WiFi Client</h2>
+    <button class="btn" data-i18n="btn_scan" onclick="scanWifi()">Scansiona Reti WiFi</button>
+    <div id="netList" class="net-list" style="display:none"></div>
+    <label>WiFi SSID</label>
+    <input id="wifiSsid" type="text" maxlength="32" data-i18n-ph="ph_ssid" placeholder="Nome rete WiFi">
+    <label data-i18n="lbl_wifi_pass">Password WiFi</label>
+    <input id="wifiPass" type="password" maxlength="64" data-i18n-ph="ph_pass" placeholder="Password (vuoto se aperta)">
+    <div style="margin-top:12px">
+      <button class="btn primary" data-i18n="btn_save_wifi" onclick="saveWifi()">Salva WiFi &amp; Riavvia</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="hdr_sys">Sistema</h2>
+    <div class="kv"><span data-i18n="lbl_fw">Versione Firmware</span><strong id="sysVer">-</strong></div>
+    <div class="kv"><span>Uptime</span><strong id="sysUp">-</strong></div>
+    <div style="margin-top:12px">
+      <button class="btn danger" data-i18n="btn_reset" onclick="factoryReset()">Factory Reset (Cancella WiFi e Stato Orologio)</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const I18N = {
+  it: {
+    tab_ctrl: 'Controllo', tab_cfg: 'Impostazioni', tab_wifi: 'WiFi & Sistema',
+    ntp_time: 'Ora Locale NTP', clk_time: 'Orologio Solari',
+    lbl_state: 'Stato Motore', lbl_mode: 'Modalita / Prossima Polarita',
+    lbl_diff: 'Scarto / Ora Legale', lbl_pulses: 'Impulsi Totali',
+    hdr_manual: 'Controllo Manuale & Allineamento',
+    btn_pulse: '+1 Min Impulso', btn_flip: 'Metti in Fase (+/-)', btn_align: 'Allinea a NTP',
+    btn_pause: 'Pausa Motore', btn_resume: 'Riprendi Motore',
+    hint_phase: 'Modalita singolo impulso: se "+1 Min" non muove la paletta, clicca "Metti in Fase (+/-)" per invertire la polarita del prossimo impulso senza cambiare l\'ora salvata.',
+    lbl_set_time: 'Calibra ora fisica (inserisci l\'ora mostrata ora dalle palette; poi il controller recupera automaticamente gli scarti)',
+    btn_save_time: 'Salva Ora Orologio',
+    hdr_flash: 'Flash Wear-Leveling & Hardware',
+    lbl_jrn_health: 'Stato Journal', lbl_jrn_slot: 'Posizione Ring-Buffer', lbl_jrn_wear: 'Scritture / Cicli Erase',
+    hdr_motor_cfg: 'Impostazioni Motore & Impulsi', lbl_pulse_mode: 'Modalita Impulso',
+    opt_single: 'Singolo Impulso (Alternato +24V / -24V)', opt_double: 'Doppio Impulso (+24V poi -24V a ogni minuto)',
+    lbl_pulse_ms: 'Durata Impulso (ms)', lbl_double_gap: 'Pausa Doppio Impulso (ms)',
+    lbl_min_int: 'Intervallo Minimo Impulsi (ms)', lbl_max_cat: 'Recupero Massimo (min, 0=illimitato)',
+    hdr_time_cfg: 'Ora, Cambio Ora Legale (DST) & OLED',
+    lbl_dst_auto: 'Cambio automatico Ora Solare / Ora Legale (DST)',
+    hint_dst: 'In primavera avanza automaticamente di +60 min; in autunno ferma l\'orologio per 60 min finche l\'ora reale non lo riaggancia.',
+    lbl_tz_preset: 'Preset Fuso Orario',
+    opt_tz_pick: '-- Seleziona preset --',
+    opt_tz_cet: 'Europa / Roma, Milano, Berlino, Parigi (CET/CEST)',
+    opt_tz_uk: 'Europa / Londra (GMT/BST)',
+    opt_tz_utc: 'UTC (Nessuna Ora Legale)',
+    lbl_tz_posix: 'Stringa Timezone POSIX', lbl_ntp_srv: 'Server NTP',
+    lbl_oled_br: 'Luminosita OLED (10-255)', lbl_oled_to: 'Spegnimento OLED (sec, 0=sempre acceso)',
+    lbl_sleep_to: 'Light Sleep dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT)',
+    btn_save_cfg: 'Salva Impostazioni',
+    hdr_wifi: 'Configurazione WiFi Client', btn_scan: 'Scansiona Reti WiFi',
+    lbl_wifi_pass: 'Password WiFi', btn_save_wifi: 'Salva WiFi & Riavvia',
+    ph_ssid: 'Nome rete WiFi', ph_pass: 'Password (vuoto se aperta)',
+    hdr_sys: 'Sistema', lbl_fw: 'Versione Firmware',
+    btn_reset: 'Factory Reset (Cancella WiFi e Stato Orologio)',
+    msg_pulse: 'Impulso inviato (+1 min)', msg_flip: 'Polarita invertita', msg_align: 'Orologio allineato a NTP',
+    msg_paused: 'Motore in pausa', msg_resumed: 'Motore riattivato', msg_time_saved: 'Ora orologio salvata',
+    msg_cfg_saved: 'Impostazioni salvate', msg_wifi_saved: 'WiFi salvata! Riavvio in corso...',
+    msg_reset_ok: 'Factory reset completato. Riavvio...', msg_enter_ssid: 'Inserisci un SSID',
+    msg_confirm_reset: 'Cancellare credenziali WiFi e stato orologio e riavviare in modalita Setup AP?',
+    msg_scanning: 'Scansione in corso...', msg_no_net: 'Nessuna rete trovata', msg_scan_fail: 'Scansione fallita',
+    msg_fail: 'Operazione fallita',
+    mode_single: 'Singolo (Alt)', mode_double: 'Doppio (+24V / -24V)', next_pol: 'Prossimo',
+    dst_on: 'Ora Legale', dst_off: 'Ora Solare', healthy: 'OK', err: 'ERRORE',
+    diff_ahead: 'in anticipo', diff_behind: 'indietro',
+    st_IN_SYNC: 'SINCRONIZZATO', st_NEEDS_TIME_SET: 'IMPOSTA ORA', st_WAITING_NTP: 'ATTESA NTP',
+    st_CATCHING_UP: 'RECUPERO', st_AHEAD_WAITING: 'IN ANTICIPO (ATTESA)', st_PAUSED_NEXT_DAY: 'FERMO (>MAX)', st_DISABLED: 'IN PAUSA', st_FLASH_ERROR: 'ERRORE FLASH'
+  },
+  en: {
+    tab_ctrl: 'Control', tab_cfg: 'Settings', tab_wifi: 'WiFi & System',
+    ntp_time: 'NTP Local Time', clk_time: 'Solari Clock',
+    lbl_state: 'Engine State', lbl_mode: 'Pulse Mode / Next Polarity',
+    lbl_diff: 'Offset / DST', lbl_pulses: 'Total Pulses',
+    hdr_manual: 'Manual Control & Sync',
+    btn_pulse: '+1 Min Pulse', btn_flip: 'Phase Flip (+/-)', btn_align: 'Align to NTP',
+    btn_pause: 'Pause Motor', btn_resume: 'Resume Motor',
+    hint_phase: 'Single-pulse mode: if "+1 Min" does not advance the flap, click "Phase Flip (+/-)" to invert the next pulse polarity without changing stored time.',
+    lbl_set_time: 'Calibrate physical clock (enter the time currently shown on the flaps; the controller will auto-advance to catch up)',
+    btn_save_time: 'Save Clock Time',
+    hdr_flash: 'Flash Wear-Leveling & Hardware',
+    lbl_jrn_health: 'Journal Status', lbl_jrn_slot: 'Ring-Buffer Position', lbl_jrn_wear: 'Writes / Erase Cycles',
+    hdr_motor_cfg: 'Motor & Pulse Settings', lbl_pulse_mode: 'Pulse Mode',
+    opt_single: 'Single Pulse (Alternating +24V / -24V)', opt_double: 'Double Pulse (+24V then -24V per minute)',
+    lbl_pulse_ms: 'Pulse Duration (ms)', lbl_double_gap: 'Double Pulse Gap (ms)',
+    lbl_min_int: 'Min Interval Between Pulses (ms)', lbl_max_cat: 'Max Catchup (min, 0=unlimited)',
+    hdr_time_cfg: 'Time, Automatic DST & OLED',
+    lbl_dst_auto: 'Automatic Daylight Saving Time (DST)',
+    hint_dst: 'In Spring advances +60 min automatically; in Autumn halts the clock for 60 min until real time catches up.',
+    lbl_tz_preset: 'Timezone Preset',
+    opt_tz_pick: '-- Select preset --',
+    opt_tz_cet: 'Europe / Rome, Milan, Berlin, Paris (CET/CEST)',
+    opt_tz_uk: 'Europe / London (GMT/BST)',
+    opt_tz_utc: 'UTC (No DST)',
+    lbl_tz_posix: 'POSIX Timezone String', lbl_ntp_srv: 'NTP Server',
+    lbl_oled_br: 'OLED Brightness (10-255)', lbl_oled_to: 'OLED Auto-Off (sec, 0=always on)',
+    lbl_sleep_to: 'Light Sleep idle timeout (sec, 0=disabled; wakes on BOOT button)',
+    btn_save_cfg: 'Save Settings',
+    hdr_wifi: 'WiFi Client Configuration', btn_scan: 'Scan WiFi Networks',
+    lbl_wifi_pass: 'WiFi Password', btn_save_wifi: 'Save WiFi & Reboot',
+    ph_ssid: 'WiFi network name', ph_pass: 'Password (leave empty if open)',
+    hdr_sys: 'System', lbl_fw: 'Firmware Version',
+    btn_reset: 'Factory Reset (Erase WiFi & Clock State)',
+    msg_pulse: 'Pulse sent (+1 min)', msg_flip: 'Next polarity flipped', msg_align: 'Clock aligned to NTP',
+    msg_paused: 'Motor paused', msg_resumed: 'Motor resumed', msg_time_saved: 'Physical clock time saved',
+    msg_cfg_saved: 'Settings saved', msg_wifi_saved: 'WiFi saved! Rebooting...',
+    msg_reset_ok: 'Factory reset complete. Rebooting...', msg_enter_ssid: 'Enter SSID',
+    msg_confirm_reset: 'Erase WiFi credentials and clock state and reboot into Setup AP?',
+    msg_scanning: 'Scanning...', msg_no_net: 'No networks found', msg_scan_fail: 'Scan failed',
+    msg_fail: 'Operation failed',
+    mode_single: 'Single (Alt)', mode_double: 'Double (+24V / -24V)', next_pol: 'Next',
+    dst_on: 'DST (Summer)', dst_off: 'Standard', healthy: 'HEALTHY', err: 'ERROR',
+    diff_ahead: 'ahead', diff_behind: 'behind',
+    st_IN_SYNC: 'IN SYNC', st_NEEDS_TIME_SET: 'SET TIME', st_WAITING_NTP: 'WAIT NTP',
+    st_CATCHING_UP: 'CATCHING UP', st_AHEAD_WAITING: 'AHEAD (WAITING)', st_PAUSED_NEXT_DAY: 'PAUSED (>MAX)', st_DISABLED: 'PAUSED', st_FLASH_ERROR: 'FLASH ERR'
+  }
+};
+
+let lang = localStorage.getItem('solari_lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'it');
+let motorEnabled = true;
+let lastStatus = null;
+
+function t(k) { return (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k; }
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.getElementById('langIt').classList.toggle('active', lang === 'it');
+  document.getElementById('langEn').classList.toggle('active', lang === 'en');
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    el.textContent = t(k);
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+    const k = el.getAttribute('data-i18n-ph');
+    el.placeholder = t(k);
+  });
+  if (lastStatus) renderStatus(lastStatus);
+}
+
+function setLang(l) {
+  lang = (l === 'en') ? 'en' : 'it';
+  localStorage.setItem('solari_lang', lang);
+  applyLang();
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.style.display = 'none', 2600);
+}
+
+function showTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+function pad2(n) { return (n < 0) ? '--' : String(n).padStart(2, '0'); }
+
+async function apiPost(url, payload, okMsg) {
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload || {})
+    });
+    const j = await r.json();
+    if (j.ok) {
+      toast(okMsg || 'OK');
+      refreshStatus();
+    } else {
+      toast(j.error || t('msg_fail'));
+    }
+  } catch (e) {
+    toast(t('msg_fail'));
+  }
+}
+
+function renderStatus(d) {
+  const c = d.clock, w = d.wifi, j = d.journal;
+  motorEnabled = c.motor_enabled;
+
+  document.getElementById('ntpTime').textContent = c.ntp_synced ? (pad2(c.now_hour) + ':' + pad2(c.now_minute)) : '--:--';
+  document.getElementById('clkTime').textContent = c.clock_valid ? (pad2(c.clock_hour) + ':' + pad2(c.clock_minute)) : '--:--';
+
+  const stTxt = t('st_' + c.state);
+  document.getElementById('stState').textContent = stTxt;
+  const isSingle = (c.pulse_mode === 'single');
+  document.getElementById('lblMode').textContent = isSingle ? t('lbl_mode') : t('lbl_pulse_mode');
+  document.getElementById('stMode').textContent = isSingle
+    ? (t('mode_single') + ' / ' + t('next_pol') + ': ' + c.next_polarity)
+    : t('mode_double');
+  const diffStr = c.diff_minutes === 0
+    ? '0 min'
+    : (c.diff_minutes > 0 ? ('+' + c.diff_minutes + ' min (' + t('diff_ahead') + ')') : (c.diff_minutes + ' min (' + t('diff_behind') + ')'));
+  document.getElementById('stDiff').textContent = diffStr + ' / ' + (c.is_dst ? t('dst_on') : t('dst_off'));
+  document.getElementById('stPulses').textContent = c.total_pulses;
+
+  const b = document.getElementById('hdrBadge');
+  b.textContent = stTxt;
+  b.className = 'badge ' + (c.state === 'IN_SYNC' ? 'ok' : (c.state === 'FLASH_ERROR' ? 'err' : 'warn'));
+
+  document.getElementById('btnToggleMotor').textContent = motorEnabled ? t('btn_pause') : t('btn_resume');
+
+  document.getElementById('stJrnHealth').textContent = j.healthy ? t('healthy') : t('err');
+  document.getElementById('stJrnSlot').textContent = 'Sec ' + j.sector + '/' + j.total_sectors + ' (Slot ' + j.slot + '/' + j.total_slots + ')';
+  document.getElementById('stJrnWear').textContent = j.writes + ' / ~' + j.erases_per_sector;
+  document.getElementById('stWifi').textContent = w.state + ' ' + w.ip + (w.rssi ? (' (' + w.rssi + ' dBm)') : '');
+
+  document.getElementById('sysVer').textContent = d.version;
+  document.getElementById('sysUp').textContent = Math.floor(d.uptime_s / 60) + ' min';
+
+  if (w.state === 'AP_SETUP' && !window._apAutoTab) {
+    window._apAutoTab = true;
+    showTab('wifi', document.querySelectorAll('.tabs button')[2]);
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const r = await fetch('/api/status');
+    lastStatus = await r.json();
+    renderStatus(lastStatus);
+  } catch (e) {}
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    const c = await r.json();
+    document.getElementById('cfgPulseMode').value = c.pulse_mode;
+    document.getElementById('cfgPulseMs').value = c.pulse_duration_ms;
+    document.getElementById('cfgDoubleGap').value = c.double_pulse_gap_ms;
+    document.getElementById('cfgMinInt').value = c.min_pulse_interval_ms;
+    document.getElementById('cfgMaxCat').value = c.max_catchup_minutes;
+    document.getElementById('cfgDstEn').checked = (c.dst_enabled !== false);
+    document.getElementById('cfgTz').value = c.timezone;
+    document.getElementById('cfgNtp').value = c.ntp_server;
+    document.getElementById('cfgOledBr').value = c.oled_brightness;
+    document.getElementById('cfgOledTo').value = c.oled_timeout_sec;
+    document.getElementById('cfgSleepTo').value = c.sleep_timeout_sec;
+    if (c.wifi_ssid) document.getElementById('wifiSsid').value = c.wifi_ssid;
+  } catch (e) {}
+}
+
+function toggleMotor() {
+  apiPost('/api/config', { motor_enabled: !motorEnabled }, motorEnabled ? t('msg_paused') : t('msg_resumed'));
+}
+
+function setPhysicalTime() {
+  const val = document.getElementById('setTimeInput').value;
+  if (!val || !val.includes(':')) return;
+  const parts = val.split(':');
+  apiPost('/api/clock/set', { hour: parseInt(parts[0], 10), minute: parseInt(parts[1], 10) }, t('msg_time_saved'));
+}
+
+function saveConfig() {
+  apiPost('/api/config', {
+    pulse_mode: document.getElementById('cfgPulseMode').value,
+    pulse_duration_ms: parseInt(document.getElementById('cfgPulseMs').value, 10),
+    double_pulse_gap_ms: parseInt(document.getElementById('cfgDoubleGap').value, 10),
+    min_pulse_interval_ms: parseInt(document.getElementById('cfgMinInt').value, 10),
+    max_catchup_minutes: parseInt(document.getElementById('cfgMaxCat').value, 10),
+    dst_enabled: document.getElementById('cfgDstEn').checked,
+    timezone: document.getElementById('cfgTz').value.trim(),
+    ntp_server: document.getElementById('cfgNtp').value.trim(),
+    oled_brightness: parseInt(document.getElementById('cfgOledBr').value, 10),
+    oled_timeout_sec: parseInt(document.getElementById('cfgOledTo').value, 10),
+    sleep_timeout_sec: parseInt(document.getElementById('cfgSleepTo').value, 10)
+  }, t('msg_cfg_saved'));
+}
+
+async function scanWifi() {
+  const list = document.getElementById('netList');
+  list.style.display = 'block';
+  list.innerHTML = '<div class="net-item">' + t('msg_scanning') + '</div>';
+  try {
+    const r = await fetch('/api/wifi/scan');
+    const d = await r.json();
+    if (!d.networks || d.networks.length === 0) {
+      list.innerHTML = '<div class="net-item">' + t('msg_no_net') + '</div>';
+      return;
+    }
+    list.innerHTML = '';
+    d.networks.forEach(n => {
+      const div = document.createElement('div');
+      div.className = 'net-item';
+      div.innerHTML = '<span>' + n.ssid.replace(/</g,'&lt;') + '</span><span>' + n.rssi + ' dBm</span>';
+      div.onclick = () => {
+        document.getElementById('wifiSsid').value = n.ssid;
+        document.getElementById('wifiPass').focus();
+      };
+      list.appendChild(div);
+    });
+  } catch (e) {
+    list.innerHTML = '<div class="net-item">' + t('msg_scan_fail') + '</div>';
+  }
+}
+
+function saveWifi() {
+  const ssid = document.getElementById('wifiSsid').value.trim();
+  const pass = document.getElementById('wifiPass').value;
+  if (!ssid) { toast(t('msg_enter_ssid')); return; }
+  apiPost('/api/wifi/save', { ssid, pass }, t('msg_wifi_saved'));
+}
+
+function factoryReset() {
+  if (!confirm(t('msg_confirm_reset'))) return;
+  apiPost('/api/factory-reset', {}, t('msg_reset_ok'));
+}
+
+applyLang();
+loadConfig();
+refreshStatus();
+setInterval(refreshStatus, 2500);
+</script>
+</body>
+</html>

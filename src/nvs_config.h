@@ -1,0 +1,33 @@
+#pragma once
+
+#include <stdint.h>
+#include <stdbool.h>
+#include "esp_err.h"
+#include "app_config.h"
+
+typedef struct {
+    char wifi_ssid[33];
+    char wifi_pass[65];
+    bool wifi_configured;
+
+    pulse_mode_t pulse_mode;
+    uint16_t pulse_duration_ms;
+    uint16_t double_pulse_gap_ms;
+    uint16_t min_pulse_interval_ms;
+    uint16_t max_catchup_minutes;
+    bool motor_enabled;
+
+    char timezone[64];
+    char ntp_server[64];
+    bool dst_enabled;
+
+    uint8_t oled_brightness;
+    uint16_t oled_timeout_sec;
+    uint16_t sleep_timeout_sec;
+} solari_config_t;
+
+esp_err_t nvs_config_init(void);
+void nvs_config_get(solari_config_t *out);
+esp_err_t nvs_config_set(const solari_config_t *cfg);
+esp_err_t nvs_config_set_wifi(const char *ssid, const char *pass);
+esp_err_t nvs_config_factory_reset(void);
