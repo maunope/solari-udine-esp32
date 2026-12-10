@@ -23,11 +23,12 @@ All-in-one single-side SMT board ready for **JLCPCB Economic PCBA** (KiCad 9 DRC
 - **12V / 24V Switchable Boost**: `MT3608` boost converter with onboard 2-way slide switch (`SW3`) selecting `12.3V` (fail-safe open) or `24.0V` exact.
 - **MOSFET H-Bridge**: TI `DRV8870DDAR` (45V, 3.6A) with compact `3.5 mm` coil screw terminal (`KF350-3.5-2P`).
 - **Status LEDs & OLED**: Dual LEDs (`RUN` green on `GPIO8`, `TX` red on `GPIO21/U0TXD`), 4-pin I2C header `J3`, and 4× M2 (`23.0 × 23.5 mm`) standoff holes for a standard `0.96" 128×64` OLED.
+- **Expansion Header (`J4`, DNP)**: Unpopulated `1×6` (`2.54 mm`) header positioned clear of the OLED edge (omitted from `BOM.csv`/`CPL.csv`): `5V, GND, GPIO0 (ADC), GPIO1 (ADC), GPIO20 (RX), GPIO10` (GPIOs are `3.3V` logic).
 
 ![v2.5 Full-SMT PCBA Layout](docs/images/pcba-v2.5-full-smt.png)
 
 ### 2. v1.5 DIY Breakout PCB (`kicad/`, 84 × 36 mm) + 3D Enclosure (`case/`)
-Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED** + **L293D DIP-16** + **MT3608 USB boost**), with 4× M3 mounting holes and a snap-fit 3D-printable enclosure (`solari_case_base.stl` + `solari_case_lid.stl`):
+Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED** + **L293D DIP-16** + **MT3608 USB boost**), with 4× M3 mounting holes, matching unpopulated `1×6` (`2.54 mm`) expansion header **`J2`** (`5V, GND, GPIO0, GPIO1, GPIO20, GPIO10`), and a snap-fit 3D-printable enclosure (`solari_case_base.stl` + `solari_case_lid.stl`):
 
 ![v1.5 Breakout PCB Layout](docs/images/pcb-v1.5-breakout.png)
 
