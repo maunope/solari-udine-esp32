@@ -842,7 +842,7 @@ def write_jlcpcb_bom_and_cpl():
         "U4": (0.0, 0.0, 270),
         "C8": (0.0, 0.0, 180),
         "J3": (3.81, 0.0, 270),
-        "J2": (0.0, 1.75, 180),     # Compact 3.5mm pitch centered & wire entry facing OUTWARD RIGHT!
+        "J2": (0.0, 1.75, 0),       # KF350-3.5-2P (C474892): Rotation=90 faces wire entry OUTWARD RIGHT in JLCPCB 3D!
         "SW3": (0.0, 0.0, 0),
     }
 
