@@ -230,7 +230,7 @@ COMPONENTS = [
 
     # --- BOOST 12V/24V & DRV8870 DRIVER ---
     ("C4", "22uF 10V", "C_0805_2012Metric.kicad_mod", 28.0, 14.5, 270, "C45783", 0, True, {"1": "+5V", "2": "GND"}),
-    ("L1", "22uH 2.5A", "L_Bourns_SRN6045TA.kicad_mod", 33.5, 13.5, 0, "C167220", 0, True, {"1": "+5V", "2": "BOOST_SW"}),
+    ("L1", "22uH 2.5A", "L_Bourns_SRN6045TA.kicad_mod", 33.5, 13.5, 0, "C83454", 0, True, {"1": "+5V", "2": "BOOST_SW"}),
     ("U3", "MT3608", "SOT-23-6.kicad_mod", 42.0, 14.5, 0, "C84817", 0, True, {
         "1": "BOOST_SW", "2": "GND", "3": "BOOST_FB", "4": "+5V", "5": "+5V"
     }),
@@ -252,7 +252,7 @@ COMPONENTS = [
     }),
 
     # --- COMPACT RIGHT ZONE: Exact 6.3x7.7mm C8 & Compact 3.5mm-pitch J2 (outward right!) ---
-    ("C8", "220uF 35V", "CP_Elec_6.3x7.7.kicad_mod", 59.5, 11.8, 90, "C134793", 0, True, {"1": "+24V", "2": "GND"}),
+    ("C8", "100uF 35V", "CP_Elec_6.3x7.7.kicad_mod", 59.5, 11.8, 90, "C72478", 0, True, {"1": "+24V", "2": "GND"}),
     ("J2", "KF350-3.5-2P", "TerminalBlock_4Ucon_1x02_P3.50mm_Horizontal.kicad_mod", 64.2, 27.5, 90, "C474892", 0, False, {
         "1": "COIL_A", "2": "COIL_B"
     }),
