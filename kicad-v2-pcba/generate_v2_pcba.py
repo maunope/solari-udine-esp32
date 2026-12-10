@@ -207,9 +207,13 @@ COMPONENTS = [
     ("R2", "5.1k", "R_0603_1608Metric.kicad_mod", 10.6, 28.4, 0, "C23186", 0, True, {"1": "USB_CC2", "2": "GND"}),
     ("C1", "22uF 10V", "C_0805_2012Metric.kicad_mod", 5.2, 31.8, 0, "C45783", 0, True, {"1": "+5V", "2": "GND"}),
     ("C2", "22uF 10V", "C_0805_2012Metric.kicad_mod", 14.8, 31.2, 0, "C45783", 0, True, {"1": "+3V3", "2": "GND"}),
-    # 1x6 2.54mm unpopulated expansion header (DNP: omitted from BOM/CPL), clear of 0.96" OLED left edge
-    ("J4", "EXP_1x6_DNP", "PinHeader_1x06_P2.54mm_Vertical.kicad_mod", 21.9, 27.5, 0, "DNP", 0, False, {
-        "1": "+5V", "2": "GND", "3": "ESP_IO0", "4": "ESP_IO1", "5": "ESP_IO20", "6": "ESP_IO10"
+    # 1x7 2.54mm unpopulated expansion header (DNP: omitted from BOM/CPL), clear of 0.96" OLED left edge
+    ("J4", "EXP_1x7_DNP", "PinHeader_1x07_P2.54mm_Vertical.kicad_mod", 21.9, 26.25, 0, "DNP", 0, False, {
+        "1": "+5V", "2": "+3V3", "3": "GND", "4": "ESP_IO0", "5": "ESP_IO1", "6": "ESP_IO20", "7": "ESP_IO10"
+    }),
+    # 1x2 2.54mm unpopulated aux boost rail header (DNP: 12V/24V pre-H-bridge + GND, isolated from 3.3V logic)
+    ("J5", "PWR_AUX_1x2_DNP", "PinHeader_1x02_P2.54mm_Vertical.kicad_mod", 62.9, 34.6, 90, "DNP", 0, False, {
+        "1": "+24V", "2": "GND"
     }),
 
     # --- CENTER UI: 0.96" OLED dead-center + SW1(QR), LED1(RUN), LED2(TX), SW2(RST) cleanly below! ---
@@ -408,13 +412,17 @@ def write_kicad_pcb():
         f'  (gr_text "SOLARI UDINE AUTOPILOT v2.5" (at 41.5 32.6 0) (layer "B.SilkS") (effects (font (size 1.15 1.15) (thickness 0.20)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "2026" (at 41.5 35.5 0) (layer "B.SilkS") (effects (font (size 1.25 1.25) (thickness 0.22)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "github.com/maunope/solari-udine-esp32" (at 41.5 38.4 0) (layer "B.SilkS") (effects (font (size 0.82 0.82) (thickness 0.14)) (justify mirror)) (uuid "{uid()}"))',
-        f'  (gr_text "EXT" (at 21.9 25.0 0) (layer "F.SilkS") (effects (font (size 0.72 0.72) (thickness 0.13))) (uuid "{uid()}"))',
-        f'  (gr_text "5V" (at 20.0 27.50 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
-        f'  (gr_text "G" (at 20.0 30.04 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
-        f'  (gr_text "0" (at 20.0 32.58 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
-        f'  (gr_text "1" (at 20.0 35.12 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
-        f'  (gr_text "20" (at 20.0 37.66 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
-        f'  (gr_text "10" (at 20.0 40.20 0) (layer "F.SilkS") (effects (font (size 0.70 0.70) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "EXT" (at 21.9 24.1 0) (layer "F.SilkS") (effects (font (size 0.72 0.72) (thickness 0.13))) (uuid "{uid()}"))',
+        f'  (gr_text "5V" (at 20.0 26.25 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "3V" (at 20.0 28.79 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "G" (at 20.0 31.33 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "0" (at 20.0 33.87 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "1" (at 20.0 36.41 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "20" (at 20.0 38.95 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "10" (at 20.0 41.49 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13)) (justify right)) (uuid "{uid()}"))',
+        f'  (gr_text "12/24V" (at 64.17 32.3 0) (layer "F.SilkS") (effects (font (size 0.65 0.65) (thickness 0.12))) (uuid "{uid()}"))',
+        f'  (gr_text "V+" (at 62.9 36.7 0) (layer "F.SilkS") (effects (font (size 0.65 0.65) (thickness 0.12))) (uuid "{uid()}"))',
+        f'  (gr_text "G" (at 65.44 36.7 0) (layer "F.SilkS") (effects (font (size 0.65 0.65) (thickness 0.12))) (uuid "{uid()}"))',
         f'  (gr_text "5V USB" (at 4.4 18.2 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))) (uuid "{uid()}"))',
         f'  (gr_text "COIL" (at 64.2 19.6 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))) (uuid "{uid()}"))',
         f'  (gr_text "GND 3V3 SCL SDA" (at 38.0 2.5 0) (layer "F.SilkS") (effects (font (size 0.85 0.85) (thickness 0.15))) (uuid "{uid()}"))',
@@ -578,13 +586,13 @@ def write_kicad_pcb():
     u2_tab = pt("U2", "2", 1)
     seg(pt("U2", "2", 0), u2_tab, 0.6, "F.Cu", "+3V3")
     route([u2_tab, (u2_tab[0], 33.4), (pt("C2", "1")[0], 33.4), pt("C2", "1")], 0.6, "F.Cu", "+3V3")
-    v_3v3_l = (17.0, 42.4)
+    v_3v3_l = (17.0, 43.0)
     route([u2_tab, (17.0, u2_tab[1]), v_3v3_l], 0.5, "F.Cu", "+3V3")
     via(v_3v3_l, "+3V3", 0.65, 0.35)
     v_3v3_u4 = (51.5, 31.2)
     via(v_3v3_u4, "+3V3", 0.6, 0.3)
-    route([v_3v3_l, (51.5, 42.4), (60.8, 42.4), (60.8, 35.5), (58.2, 35.5), (58.2, 3.6), (pt("J3", "2")[0], 3.6), pt("J3", "2")], 0.45, "B.Cu", "+3V3")
-    route([(51.5, 42.4), v_3v3_u4], 0.4, "B.Cu", "+3V3")
+    route([v_3v3_l, (51.5, 43.0), (60.8, 43.0), (60.8, 35.5), (58.2, 35.5), (58.2, 3.6), (pt("J3", "2")[0], 3.6), pt("J3", "2")], 0.35, "B.Cu", "+3V3")
+    route([(51.5, 43.0), v_3v3_u4], 0.4, "B.Cu", "+3V3")
     route([v_3v3_u4, (51.5, pt("U4", "4")[1]), pt("U4", "4")], 0.3, "F.Cu", "+3V3")
     # Tap +3V3 to R4, R7, R9 from B.Cu (zero crossing with F.Cu ESP_TXD!)
     v_3v3_led = (33.6, 33.2)
@@ -638,7 +646,7 @@ def write_kicad_pcb():
     u1_in1 = pt("U1", "6")
     v_in1_0 = (u1_in1[0] - 1.1, u1_in1[1])
     v_in1_1 = (u1_in1[0] - 1.1, 14.5)
-    v_in1_a = (15.6, 24.9)
+    v_in1_a = (15.6, 24.5)
     v_in1_b = (50.3, pt("U4", "3")[1])
     seg(u1_in1, v_in1_0, 0.2, "F.Cu", "MOTOR_IN1")
     via(v_in1_0, "MOTOR_IN1", 0.6, 0.3)
@@ -647,16 +655,16 @@ def write_kicad_pcb():
     route([v_in1_1, (v_in1_1[0], 18.7), (15.6, 18.7), v_in1_a], 0.22, "F.Cu", "MOTOR_IN1")
     via(v_in1_a, "MOTOR_IN1", 0.6, 0.3)
     via(v_in1_b, "MOTOR_IN1", 0.6, 0.3)
-    route([v_in1_a, (50.3, 24.9), v_in1_b], 0.25, "B.Cu", "MOTOR_IN1")
+    route([v_in1_a, (50.3, 24.5), v_in1_b], 0.22, "B.Cu", "MOTOR_IN1")
     seg(v_in1_b, pt("U4", "3"), 0.25, "F.Cu", "MOTOR_IN1")
     # MOTOR_IN2
     u1_in2 = pt("U1", "18")
-    v_in2_a = (16.5, 24.0)
+    v_in2_a = (16.5, 23.85)
     v_in2_b = (50.3, pt("U4", "2")[1])
     seg(u1_in2, v_in2_a, 0.22, "F.Cu", "MOTOR_IN2")
     via(v_in2_a, "MOTOR_IN2", 0.6, 0.3)
     via(v_in2_b, "MOTOR_IN2", 0.6, 0.3)
-    route([v_in2_a, (49.0, 24.0), (49.0, v_in2_b[1]), v_in2_b], 0.25, "B.Cu", "MOTOR_IN2")
+    route([v_in2_a, (49.0, 23.85), (49.0, v_in2_b[1]), v_in2_b], 0.22, "B.Cu", "MOTOR_IN2")
     seg(v_in2_b, pt("U4", "2"), 0.25, "F.Cu", "MOTOR_IN2")
 
     # --- 7. OLED I2C (clears OLED M2 hole at 26.5, 6.0!) ---
@@ -666,12 +674,12 @@ def write_kicad_pcb():
 
     # --- 8. ESP_EN -> SW2(RST), ESP_BOOT -> SW1(QR), ESP_IO8 -> LED1(RUN), ESP_TXD -> LED2(TX)! ---
     route([pt("U1", "8"), pt("R3", "2"), (pt("R3", "2")[0], pt("C7", "1")[1]), pt("C7", "1")], 0.2, "F.Cu", "ESP_EN")
-    v_en_a = (14.6, 25.7)
+    v_en_a = (14.6, 25.1)
     v_en_b = (pt("SW2", "1", 0)[0], 31.6)
     route([pt("C7", "1"), (8.4, pt("C7", "1")[1]), (8.4, 19.4), (14.6, 19.4), v_en_a], 0.2, "F.Cu", "ESP_EN")
     via(v_en_a, "ESP_EN", 0.6, 0.3)
     via(v_en_b, "ESP_EN", 0.6, 0.3)
-    route([v_en_a, (32.0, 25.7), (32.0, 31.6), v_en_b], 0.22, "B.Cu", "ESP_EN")
+    route([v_en_a, (32.0, 25.1), (32.0, 31.6), v_en_b], 0.20, "B.Cu", "ESP_EN")
     seg(v_en_b, pt("SW2", "1", 0), 0.25, "F.Cu", "ESP_EN")
 
     # ESP_BOOT -> SW1 (routed east of J4, clean B.Cu hop under ESP_IO8, clear of OLED M2 hole at 26.5, 29.5)
@@ -711,40 +719,46 @@ def write_kicad_pcb():
     route([v_tx1, (38.6, 22.9), (38.6, 38.0), pt("LED2", "1")], 0.2, "F.Cu", "ESP_TXD")
     route([pt("R9", "2"), (pt("LED2", "2")[0], pt("R9", "2")[1]), pt("LED2", "2")], 0.22, "F.Cu", "LED2_A")
 
-    # --- 8b. Expansion Header J4 (1x6 DNP: 5V, GND, IO0, IO1, IO20, IO10) ---
-    route([(8.2, 26.4), (9.3, 27.5), pt("J4", "1")], 0.45, "B.Cu", "+5V")
-    # IO10 (U1 pad 16) -> J4.6 (outermost west column x=17.9, 0.55mm clear of +3V3 at x=17.0)
+    # --- 8b. Expansion Header J4 (1x7 DNP: 5V, 3V3, GND, IO0, IO1, IO20, IO10) & Aux Boost J5 (1x2 DNP: 12/24V, GND) ---
+    route([(8.2, 26.4), (9.3, 26.25), pt("J4", "1")], 0.45, "B.Cu", "+5V")
+    v_3v3_j4 = (13.85, 28.79)
+    route([pt("C2", "1"), (13.85, 28.79)], 0.35, "F.Cu", "+3V3")
+    via(v_3v3_j4, "+3V3", 0.6, 0.3)
+    seg(v_3v3_j4, pt("J4", "2"), 0.35, "B.Cu", "+3V3")
+    # IO10 (U1 pad 16) -> J4.7 (outermost west column x=17.9, clear of +3V3 at x=17.0)
     u1_io10 = pt("U1", "16")
     v_io10_a, v_io10_b = (14.9, 17.75), (17.9, 20.3)
     seg(u1_io10, v_io10_a, 0.18, "F.Cu", "ESP_IO10")
     via(v_io10_a, "ESP_IO10", 0.6, 0.3)
     via(v_io10_b, "ESP_IO10", 0.6, 0.3)
     route([v_io10_a, (14.9, 20.3), v_io10_b], 0.18, "B.Cu", "ESP_IO10")
-    route([v_io10_b, (17.9, pt("J4", "6")[1]), pt("J4", "6")], 0.2, "F.Cu", "ESP_IO10")
-    # IO1 (U1 pad 13) -> J4.4 (middle west column x=18.8)
+    route([v_io10_b, (17.9, pt("J4", "7")[1]), pt("J4", "7")], 0.2, "F.Cu", "ESP_IO10")
+    # IO1 (U1 pad 13) -> J4.5 (middle west column x=18.8)
     u1_io1 = pt("U1", "13")
     v_io1_a, v_io1_b = (12.5, 17.70), (18.8, 20.9)
     seg(u1_io1, v_io1_a, 0.18, "F.Cu", "ESP_IO1")
     via(v_io1_a, "ESP_IO1", 0.6, 0.3)
     via(v_io1_b, "ESP_IO1", 0.6, 0.3)
-    route([v_io1_a, (14.35, 17.70), (14.35, 20.9), v_io1_b], 0.18, "B.Cu", "ESP_IO1")
-    route([v_io1_b, (18.8, pt("J4", "4")[1]), pt("J4", "4")], 0.2, "F.Cu", "ESP_IO1")
-    # IO0 (U1 pad 12) -> J4.3 (inner west column x=19.7)
+    route([v_io1_a, (14.22, 17.70), (14.22, 20.9), v_io1_b], 0.18, "B.Cu", "ESP_IO1")
+    route([v_io1_b, (18.8, pt("J4", "5")[1]), pt("J4", "5")], 0.2, "F.Cu", "ESP_IO1")
+    # IO0 (U1 pad 12) -> J4.4 (inner west column x=19.7)
     u1_io0 = pt("U1", "12")
     v_io0_a, v_io0_b = (11.55, 17.75), (19.7, 21.5)
     route([u1_io0, (11.7, 17.2), v_io0_a], 0.18, "F.Cu", "ESP_IO0")
     via(v_io0_a, "ESP_IO0", 0.6, 0.3)
     via(v_io0_b, "ESP_IO0", 0.6, 0.3)
-    route([v_io0_a, (11.55, 18.33), (13.75, 18.33), (13.75, 21.5), v_io0_b], 0.18, "B.Cu", "ESP_IO0")
-    route([v_io0_b, (19.7, pt("J4", "3")[1]), pt("J4", "3")], 0.2, "F.Cu", "ESP_IO0")
-    # IO20 / U0RXD (U1 pad 30) -> J4.5 (inner B.Cu column x=24.4, then F.Cu east side x=24.0, clear of M2 hole at 26.5,29.5)
+    route([v_io0_a, (11.55, 18.33), (13.70, 18.33), (13.70, 21.5), v_io0_b], 0.18, "B.Cu", "ESP_IO0")
+    route([v_io0_b, (19.7, pt("J4", "4")[1]), pt("J4", "4")], 0.2, "F.Cu", "ESP_IO0")
+    # IO20 / U0RXD (U1 pad 30) -> J4.6 (inner B.Cu column x=24.4, then F.Cu east side x=24.0, clear of M2 hole at 26.5,29.5)
     u1_io20 = pt("U1", "30")
     v_io20_a, v_io20_b = (23.6, 12.1), (24.4, 22.4)
     route([u1_io20, (23.2, u1_io20[1]), v_io20_a], 0.18, "F.Cu", "ESP_IO20")
     via(v_io20_a, "ESP_IO20", 0.6, 0.3)
     via(v_io20_b, "ESP_IO20", 0.6, 0.3)
     route([v_io20_a, (24.4, 12.1), v_io20_b], 0.18, "B.Cu", "ESP_IO20")
-    route([v_io20_b, (24.0, 23.8), (24.0, pt("J4", "5")[1]), pt("J4", "5")], 0.2, "F.Cu", "ESP_IO20")
+    route([v_io20_b, (24.0, 23.8), (24.0, pt("J4", "6")[1]), pt("J4", "6")], 0.2, "F.Cu", "ESP_IO20")
+    # Aux Boost Rail J5.1 (+12V/+24V from C6.1, isolated on right high-voltage side below COIL J2)
+    route([pt("C6", "1"), (pt("C6", "1")[0], 32.0), (60.5, 32.0), (62.5, 34.0), pt("J5", "1")], 0.6, "F.Cu", "+24V")
 
     # Bridge internal switch pin 1 pads & J1 shield anchors
     seg(pt("SW2", "1", 0), pt("SW2", "1", 1), 0.25, "F.Cu", "ESP_EN")
@@ -758,7 +772,7 @@ def write_kicad_pcb():
         (15.0, 13.0), (16.5, 13.0), (18.0, 13.0),
         (52.9, 23.3), (53.9, 23.3), (52.9, 24.3), (53.9, 24.3),
         (38.0, 16.5), (44.5, 16.5), (59.5, 17.5), (10.5, 41.0),
-        (59.6, 37.5), (7.2, 31.8), (60.0, 32.0), (2.5, 34.0),
+        (59.6, 37.5), (7.2, 31.8), (59.5, 30.2), (2.5, 34.0),
     ]:
         via((vx, vy), "GND", 0.6, 0.3)
 
