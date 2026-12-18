@@ -58,3 +58,30 @@ The [`kicad/`](../kicad/) directory contains:
 - `solari-udine-esp32.kicad_pcb` — Inline **84 x 35 mm** double-sided PCB with **4x M3 mounting holes** (`3.2 mm` drill, `77 x 28 mm` pitch), dual `B.Cu`/`F.Cu` GND copper pours + stitching vias, MT3608 USB 5V input on the **left short edge**, ESP32-C3 USB-C on the top long edge, and screw terminal `J1` on the **right short edge**.
 - `solari_custom.pretty/ESP32_C3_042_OLED.kicad_mod` — 2x8 pin THT footprint (2.54 mm pitch, 17.78 mm / 700 mil row spacing, 20.0 x 25.0 mm outline; Left: `5V, GD, 3V, RX, TX, 2, 1, 0`; Right: `10..3`).
 - `solari_custom.pretty/MT3608_USB_30x17.kicad_mod` — 30.0 x 17.0 mm footprint with exact `14.5 x 25.3 mm` `IN+`/`IN-`/`OUT+`/`OUT-` pad spacing (1.2 mm drill).
+
+## v2.5 Power Ratings & Short-Circuit Behavior
+
+### Datasheet Output Current Limits & USB-C Supply Sizing
+The v2.5 PCBA (`64 x 37 mm`, `ESP32-C3-WROOM-02-N4`, `MT3608` boost, `SWPA6045S220MT` `22 uH` `Isat = 2.2 A` / `Irms = 1.8 A`, `SS34`, `C8 = 100 uF 35V`, `DRV8870DDAR`) has the following practical coil ratings (accounting for `L1` current limits and AeroSemi `MT3608` efficiency curves):
+
+| Mode (`SW3` / Web UI PWM) | Effective Voltage | Nominal Coil Current (Min `R`) | Peak Coil Current (Min `R`) | Recommended `5V` USB-C Supply |
+|---|---|---|---|---|
+| `12V` + `50%` PWM (`25 kHz` Slow Decay) | `~6.15 V` | Up to `650 mA` (typical 6V coils draw `100-250 mA`) | `~800 mA` | `5V / 0.5-1 A` (runs even on laptop USB) |
+| `12V` + `100%` DC | `12.3 V` | `650 mA` (`R >= 19 Ohm`) | `~790-800 mA` (`R >= 15 Ohm`) | `5V / 1-2 A` |
+| `24V` + `100%` DC (`eta ~80%` est.) | `24.0 V` | `300 mA` (`R >= 80 Ohm`) | `~360 mA` (`R >= 67 Ohm`) | `5V / 2-3 A` dedicated charger |
+
+> **Tip:** Never assume an unmarked slave clock is `24V`. Because `P = V^2 / R`, driving a `6V` (`~57 Ohm`) coil at `24V` demands `10.1 W` (`421 mA` / `~2.5 A` on `5V` USB) — **16x** its rated power — and triggers ESP32 brownouts on `500 mA` or `10W` supplies. Always start at `SW3 = 12V` with `50%` PWM (`~6V`) and step up only if needed across the `:59 -> :00` hour flip.
+
+### Coil Output (`J2`: `COIL_A` / `COIL_B`)
+- **Idle (between pulses):** With `IN1 = IN2 = 0`, the `DRV8870DDAR` (`U4`) holds both outputs in high-impedance (coast), so a short across `J2` draws no current at rest.
+- **Dead short during a pulse:** The initial discharge of `C8` (`100 uF`) and `C3` (`10 uF`) triggers the `DRV8870` internal overcurrent protection (`I_OCP` typ. `4.5 A` after `t_OCP` typ. `1.5 us`), disabling the H-bridge MOSFETs for `t_RETRY` typ. `3 ms` in hiccup mode until the pulse ends. Once the boosted rail drops below `V_UVLO` (`~6.4 V` falling), undervoltage lockout also shuts the outputs off; thermal shutdown (`TSD`) adds a further safeguard. A brief accidental dead short typically leaves the board undamaged.
+- **Partial short / too-low load resistance (e.g., `10-20 Ohm`):** By default `R8 = 0 Ohm` (`ISEN` tied straight to `GND`), so `DRV8870` PWM current regulation is disabled. If the fault current stays below `I_OCP`, the `MT3608` boost cannot sustain the load from `5V` USB and the boosted rail collapses until UVLO; on a current-limited host USB port (e.g., a laptop), this can also sag the `5V` rail, reboot the ESP32-C3, or trip the host port protection.
+- **No firmware fault detection:** The `DRV8870` has no `nFAULT` pin, so the firmware cannot detect a short circuit and continues counting the pulse as executed.
+
+### Auxiliary Power Headers (`J5` & `J4`) — Unprotected
+- **`J5` (`V+` / `GND`, `12.3V` or `24.0V`):** Located **before** the `DRV8870`, with **no onboard fuse or series current limiter**. Because the `MT3608` is a non-isolated boost converter, there is a direct DC path from `+5V` through `L1` (`22 uH`) and `D1` (`SS34`) to `J5 V+`. Shorting `J5` draws continuous current straight from the `5V` USB input; unless the upstream USB supply trips promptly, `L1` and `D1` can overheat or be damaged.
+- **`J4` (`5V` / `3V3` / `GND`):** Also carries no onboard fuse. Keep unused DNP headers unpopulated (or covered with insulating tape).
+
+### Optional Hardware Current Limiting (`R8`) & Testing Notes
+- With `VREF` wired to `3.3 V` and internal `ISEN` gain `A_V = 10 V/V`, replacing `R8` (`0 Ohm` default) enables active `DRV8870` current chopping at `I_TRIP = 3.3 / (10 * R8)` (for example, `0.68 Ohm` -> `~0.49 A`, `0.33 Ohm` -> `~1.0 A`).
+- Measure the clock coil DC resistance with a multimeter before connecting it, and run initial pulse tests from a standalone USB-C wall adapter rather than a computer USB port.
