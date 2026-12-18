@@ -47,6 +47,10 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 .net-item:hover{background:#232934}
 .net-item:last-child{border-bottom:none}
 .toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#232934;border:1px solid var(--accent);color:var(--txt);padding:8px 14px;border-radius:6px;font-size:.84rem;display:none;z-index:99}
+.alert{border-radius:8px;padding:12px 14px;margin-bottom:12px;font-size:.84rem;display:none}
+.alert.warn{background:#38280e;border:1px solid var(--warn);color:#ffd58a}
+.alert.err{background:#3a1414;border:1px solid var(--err);color:#ffb0b0}
+.alert .btn{margin-top:8px;width:auto;padding:6px 12px;font-size:.8rem}
 </style>
 </head>
 <body>
@@ -68,10 +72,14 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 </div>
 
 <div id="tab-ctrl" class="panel active">
+  <div id="bodBanner" class="alert warn">
+    <div id="bodMsg"></div>
+    <button id="btnClearBod" class="btn" data-i18n="btn_clear_bod" onclick="apiPost('/api/config',{clear_brownout:true},t('msg_bod_cleared'))">Azzera avviso</button>
+  </div>
   <div class="card">
     <div class="flap-row">
       <div class="flap">
-        <div class="lbl" data-i18n="ntp_time">Ora Locale NTP</div>
+        <div id="ntpTimeLbl" class="lbl" data-i18n="ntp_time">Ora Locale NTP</div>
         <div id="ntpTime" class="val">--:--</div>
       </div>
       <div class="flap">
@@ -90,7 +98,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
     <div class="btn-grid">
       <button class="btn primary" data-i18n="btn_pulse" onclick="apiPost('/api/clock/pulse',{},t('msg_pulse'))">+1 Min Impulso</button>
       <button class="btn" data-i18n="btn_flip" onclick="apiPost('/api/clock/flip',{},t('msg_flip'))">Metti in Fase (+/-)</button>
-      <button class="btn" data-i18n="btn_align" onclick="apiPost('/api/clock/align',{},t('msg_align'))">Allinea a NTP</button>
+      <button id="btnAlign" class="btn" data-i18n="btn_align" onclick="apiPost('/api/clock/align',{},t('msg_align'))">Allinea a NTP</button>
       <button id="btnToggleMotor" class="btn" onclick="toggleMotor()">Pausa Motore</button>
     </div>
     <div class="hint" data-i18n="hint_phase">Modalita singolo impulso: se "+1 Min" non muove la paletta, clicca "Metti in Fase (+/-)" per invertire la polarita del prossimo impulso senza cambiare l'ora salvata.</div>
@@ -115,9 +123,26 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
     <h2 data-i18n="hdr_motor_cfg">Impostazioni Motore &amp; Impulsi</h2>
     <label data-i18n="lbl_pulse_mode">Modalita Impulso</label>
     <select id="cfgPulseMode">
-      <option value="single" data-i18n="opt_single">Singolo Impulso (Alternato +24V / -24V)</option>
-      <option value="double" data-i18n="opt_double">Doppio Impulso (+24V poi -24V a ogni minuto)</option>
+      <option value="single" data-i18n="opt_single">Singolo Impulso (Alternato + / -)</option>
+      <option value="double" data-i18n="opt_double">Doppio Impulso (+ poi - a ogni minuto)</option>
     </select>
+    <div class="row2">
+      <div>
+        <label data-i18n="lbl_pwm_preset">Tensione Effettiva (PWM 25 kHz)</label>
+        <select id="cfgPwmPreset" onchange="applyPwmPreset()">
+          <option value="100" data-i18n="opt_pwm_100">100% - Piena DC (12V / 24V)</option>
+          <option value="75" data-i18n="opt_pwm_75">75% - Ridotta (~9V @ 12V)</option>
+          <option value="50" data-i18n="opt_pwm_50">50% - Meta (~6V @ 12V, orologi 6V)</option>
+          <option value="35" data-i18n="opt_pwm_35">35% - Morbida (~4.2V @ 12V)</option>
+          <option value="custom" data-i18n="opt_pwm_custom">Personalizzato (%)</option>
+        </select>
+      </div>
+      <div>
+        <label data-i18n="lbl_pwm_pct">Duty PWM (25-100%)</label>
+        <input id="cfgPwmPct" type="number" min="25" max="100" step="5" value="100" oninput="syncPwmPreset()">
+      </div>
+    </div>
+    <div class="hint" data-i18n="hint_pwm">100% = tensione piena continua. Sotto il 100% usa PWM ultrasonico 25 kHz (Drive/Brake) su DRV8870: al 50% con switch su 12V eroga ~6V effettivi su bobine elettromagnetiche pure, dimezzando anche il carico sull'alimentatore.</div>
     <div class="row2">
       <div>
         <label data-i18n="lbl_pulse_ms">Durata Impulso (ms)</label>
@@ -149,7 +174,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
     <div class="hint" data-i18n="hint_dst">In primavera avanza automaticamente di +60 min; in autunno ferma l'orologio per 60 min finche l'ora reale non lo riaggancia.</div>
     <label data-i18n="lbl_tz_preset">Preset Fuso Orario</label>
     <select id="tzPreset" onchange="if(this.value)document.getElementById('cfgTz').value=this.value">
-      <option value="" data-i18n="opt_tz_pick">-- Seleziona preset --</option>
+      <option value="" data-i18n="opt_tz_pick">-- Personalizzato --</option>
       <option value="CET-1CEST,M3.5.0,M10.5.0/3" data-i18n="opt_tz_cet">Europa / Roma, Milano, Berlino, Parigi (CET/CEST)</option>
       <option value="GMT0BST,M3.5.0/1,M10.5.0" data-i18n="opt_tz_uk">Europa / Londra (GMT/BST)</option>
       <option value="UTC0" data-i18n="opt_tz_utc">UTC (Nessuna Ora Legale)</option>
@@ -157,7 +182,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
       <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (PST/PDT)</option>
     </select>
     <label data-i18n="lbl_tz_posix">Stringa Timezone POSIX</label>
-    <input id="cfgTz" type="text">
+    <input id="cfgTz" type="text" oninput="syncTzPreset()">
     <label data-i18n="lbl_ntp_srv">Server NTP</label>
     <input id="cfgNtp" type="text">
     <div class="row2">
@@ -170,8 +195,13 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
         <input id="cfgOledTo" type="number" min="0" max="3600">
       </div>
     </div>
-    <label data-i18n="lbl_sleep_to">Light Sleep dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT)</label>
+    <label data-i18n="lbl_sleep_to">Light Sleep / spegnimento AP offline dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT/QR)</label>
     <input id="cfgSleepTo" type="number" min="0" max="3600" step="30">
+    <div class="chk-row">
+      <input id="cfgLedsOff" type="checkbox">
+      <span data-i18n="lbl_leds_off">Disabilita tutti i LED della scheda (RUN e TX)</span>
+    </div>
+    <div class="hint" data-i18n="hint_leds_off">Spegne subito LED bianco (RUN) e rosso (TX) dopo l'avvio. All'accensione resta solo un lampo del LED TX nei primi ~200 ms del boot ROM.</div>
     <div style="margin-top:12px">
       <button class="btn primary" data-i18n="btn_save_cfg" onclick="saveConfig()">Salva Impostazioni</button>
     </div>
@@ -180,15 +210,51 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 
 <div id="tab-wifi" class="panel">
   <div class="card">
-    <h2 data-i18n="hdr_wifi">Configurazione WiFi Client</h2>
-    <button class="btn" data-i18n="btn_scan" onclick="scanWifi()">Scansiona Reti WiFi</button>
-    <div id="netList" class="net-list" style="display:none"></div>
-    <label>WiFi SSID</label>
-    <input id="wifiSsid" type="text" maxlength="32" data-i18n-ph="ph_ssid" placeholder="Nome rete WiFi">
-    <label data-i18n="lbl_wifi_pass">Password WiFi</label>
-    <input id="wifiPass" type="password" maxlength="64" data-i18n-ph="ph_pass" placeholder="Password (vuoto se aperta)">
+    <h2 data-i18n="hdr_wifi">Modalita Rete &amp; WiFi</h2>
+    <div class="chk-row">
+      <input id="wifiOfflineMode" type="checkbox" onchange="toggleOfflineMode()">
+      <span data-i18n="lbl_offline_mode">Modalita Offline / Non ho internet (solo impulsi + Access Point)</span>
+    </div>
+    <div class="hint" data-i18n="hint_offline_mode">Nessuna connessione WiFi client ne NTP: invia 1 impulso ogni 60 s usando il quarzo interno a 40 MHz. L'AP Solari-Autopilot (192.168.4.1) si spegne dopo il timeout di inattivita e si riaccende premendo il tasto QR/BOOT. Le credenziali WiFi salvate restano conservate.</div>
+    <div id="wifiStaFields">
+      <div style="margin-top:10px">
+        <button class="btn" data-i18n="btn_scan" onclick="scanWifi()">Scansiona Reti WiFi</button>
+      </div>
+      <div id="netList" class="net-list" style="display:none"></div>
+      <label>WiFi SSID</label>
+      <input id="wifiSsid" type="text" maxlength="32" data-i18n-ph="ph_ssid" placeholder="Nome rete WiFi">
+      <label data-i18n="lbl_wifi_pass">Password WiFi</label>
+      <input id="wifiPass" type="password" maxlength="64" data-i18n-ph="ph_pass" placeholder="Password (vuoto se aperta)">
+      <div class="chk-row">
+        <input id="wifiStaticEn" type="checkbox" onchange="toggleStaticIp()">
+        <span data-i18n="lbl_static_ip">Usa IP statico (disattiva DHCP)</span>
+      </div>
+      <div id="staticIpFields" style="display:none">
+        <div class="row2">
+          <div>
+            <label data-i18n="lbl_static_addr">Indirizzo IP</label>
+            <input id="wifiIp" type="text" maxlength="15" inputmode="decimal" placeholder="192.0.2.50">
+          </div>
+          <div>
+            <label data-i18n="lbl_static_mask">Subnet Mask</label>
+            <input id="wifiMask" type="text" maxlength="15" inputmode="decimal" placeholder="255.255.255.0">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label data-i18n="lbl_static_gw">Gateway</label>
+            <input id="wifiGw" type="text" maxlength="15" inputmode="decimal" placeholder="192.0.2.1">
+          </div>
+          <div>
+            <label data-i18n="lbl_static_dns">DNS (opzionale)</label>
+            <input id="wifiDns" type="text" maxlength="15" inputmode="decimal" placeholder="1.1.1.1">
+          </div>
+        </div>
+        <div class="hint" data-i18n="hint_static_ip">Se il DNS e vuoto viene usato il Gateway. In caso di errore, tieni premuto BOOT per 10s per il Factory Reset.</div>
+      </div>
+    </div>
     <div style="margin-top:12px">
-      <button class="btn primary" data-i18n="btn_save_wifi" onclick="saveWifi()">Salva WiFi &amp; Riavvia</button>
+      <button id="btnSaveWifi" class="btn primary" data-i18n="btn_save_wifi" onclick="saveWifi()">Salva WiFi &amp; Riavvia</button>
     </div>
   </div>
 
@@ -196,6 +262,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
     <h2 data-i18n="hdr_sys">Sistema</h2>
     <div class="kv"><span data-i18n="lbl_fw">Versione Firmware</span><strong id="sysVer">-</strong></div>
     <div class="kv"><span>Uptime</span><strong id="sysUp">-</strong></div>
+    <div class="kv"><span data-i18n="lbl_reset_info">Ultimo Reset / Brownout</span><strong id="sysReset">-</strong></div>
     <div style="margin-top:12px">
       <button class="btn danger" data-i18n="btn_reset" onclick="factoryReset()">Factory Reset (Cancella WiFi e Stato Orologio)</button>
     </div>
@@ -208,7 +275,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 const I18N = {
   it: {
     tab_ctrl: 'Controllo', tab_cfg: 'Impostazioni', tab_wifi: 'WiFi & Sistema',
-    ntp_time: 'Ora Locale NTP', clk_time: 'Orologio Solari',
+    ntp_time: 'Ora Locale NTP', next_pulse_lbl: 'Prossimo Impulso', clk_time: 'Orologio Solari',
     lbl_state: 'Stato Motore', lbl_mode: 'Modalita / Prossima Polarita',
     lbl_diff: 'Scarto / Ora Legale', lbl_pulses: 'Impulsi Totali',
     hdr_manual: 'Controllo Manuale & Allineamento',
@@ -220,42 +287,60 @@ const I18N = {
     hdr_flash: 'Flash Wear-Leveling & Hardware',
     lbl_jrn_health: 'Stato Journal', lbl_jrn_slot: 'Posizione Ring-Buffer', lbl_jrn_wear: 'Scritture / Cicli Erase',
     hdr_motor_cfg: 'Impostazioni Motore & Impulsi', lbl_pulse_mode: 'Modalita Impulso',
-    opt_single: 'Singolo Impulso (Alternato +24V / -24V)', opt_double: 'Doppio Impulso (+24V poi -24V a ogni minuto)',
+    opt_single: 'Singolo Impulso (Alternato + / -)', opt_double: 'Doppio Impulso (+ poi - a ogni minuto)',
+    lbl_pwm_preset: 'Tensione Effettiva (PWM 25 kHz)', lbl_pwm_pct: 'Duty PWM (25-100%)',
+    opt_pwm_100: '100% - Piena DC (12V / 24V)', opt_pwm_75: '75% - Ridotta (~9V @ 12V)',
+    opt_pwm_50: '50% - Meta (~6V @ 12V, orologi 6V)', opt_pwm_35: '35% - Morbida (~4.2V @ 12V)',
+    opt_pwm_custom: 'Personalizzato (%)',
+    hint_pwm: '100% = tensione piena continua. Sotto il 100% usa PWM ultrasonico 25 kHz (Drive/Brake) su DRV8870: al 50% con switch su 12V eroga ~6V effettivi su bobine elettromagnetiche pure, dimezzando anche il carico sull\'alimentatore.',
     lbl_pulse_ms: 'Durata Impulso (ms)', lbl_double_gap: 'Pausa Doppio Impulso (ms)',
     lbl_min_int: 'Intervallo Minimo Impulsi (ms)', lbl_max_cat: 'Recupero Massimo (min, 0=illimitato)',
     hdr_time_cfg: 'Ora, Cambio Ora Legale (DST) & OLED',
     lbl_dst_auto: 'Cambio automatico Ora Solare / Ora Legale (DST)',
     hint_dst: 'In primavera avanza automaticamente di +60 min; in autunno ferma l\'orologio per 60 min finche l\'ora reale non lo riaggancia.',
     lbl_tz_preset: 'Preset Fuso Orario',
-    opt_tz_pick: '-- Seleziona preset --',
+    opt_tz_pick: '-- Personalizzato --',
     opt_tz_cet: 'Europa / Roma, Milano, Berlino, Parigi (CET/CEST)',
     opt_tz_uk: 'Europa / Londra (GMT/BST)',
     opt_tz_utc: 'UTC (Nessuna Ora Legale)',
     lbl_tz_posix: 'Stringa Timezone POSIX', lbl_ntp_srv: 'Server NTP',
     lbl_oled_br: 'Luminosita OLED (10-255)', lbl_oled_to: 'Spegnimento OLED (sec, 0=sempre acceso)',
-    lbl_sleep_to: 'Light Sleep dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT)',
+    lbl_sleep_to: 'Light Sleep / spegnimento AP offline dopo inattivita (sec, 0=disattivato; risveglio con tasto BOOT/QR)',
+    lbl_leds_off: 'Disabilita tutti i LED della scheda (RUN e TX)',
+    hint_leds_off: 'Spegne subito LED bianco (RUN) e rosso (TX) dopo l\'avvio. All\'accensione resta solo un lampo del LED TX nei primi ~200 ms del boot ROM.',
     btn_save_cfg: 'Salva Impostazioni',
-    hdr_wifi: 'Configurazione WiFi Client', btn_scan: 'Scansiona Reti WiFi',
-    lbl_wifi_pass: 'Password WiFi', btn_save_wifi: 'Salva WiFi & Riavvia',
+    hdr_wifi: 'Modalita Rete & WiFi', btn_scan: 'Scansiona Reti WiFi',
+    lbl_offline_mode: 'Modalita Offline / Non ho internet (solo impulsi + Access Point)',
+    hint_offline_mode: 'Nessuna connessione WiFi client ne NTP: invia 1 impulso ogni 60 s usando il quarzo interno a 40 MHz. L\'AP Solari-Autopilot (192.168.4.1) si spegne dopo il timeout di inattivita e si riaccende premendo il tasto QR/BOOT. Le credenziali WiFi salvate restano conservate.',
+    lbl_wifi_pass: 'Password WiFi', btn_save_wifi: 'Salva WiFi & Riavvia', btn_save_offline: 'Attiva Offline & Riavvia',
+    lbl_static_ip: 'Usa IP statico (disattiva DHCP)', lbl_static_addr: 'Indirizzo IP',
+    lbl_static_mask: 'Subnet Mask', lbl_static_gw: 'Gateway', lbl_static_dns: 'DNS (opzionale)',
+    hint_static_ip: 'Se il DNS e vuoto viene usato il Gateway. In caso di errore, tieni premuto BOOT per 10s per il Factory Reset.',
     ph_ssid: 'Nome rete WiFi', ph_pass: 'Password (vuoto se aperta)',
-    hdr_sys: 'Sistema', lbl_fw: 'Versione Firmware',
+    ph_pass_keep: 'Lascia vuoto per mantenere quella salvata',
+    hdr_sys: 'Sistema', lbl_fw: 'Versione Firmware', lbl_reset_info: 'Ultimo Reset / Brownout',
+    btn_clear_bod: 'Azzera avviso', msg_bod_cleared: 'Avviso brownout azzerato',
+    bod_warn_prefix: 'ATTENZIONE: rilevati ', bod_warn_suffix: ' brownout (ultimo reset: {r}). Controlla alimentatore (min 5V/2-3A), cavo USB o switch 12V/24V.',
+    bod_halt_prefix: 'MOTORE FERMATO: ', bod_halt_suffix: ' brownout consecutivi durante gli impulsi. Controlla alimentatore (min 5V/2-3A), cavo USB o switch 12V/24V, poi clicca "Riprendi Motore".',
     btn_reset: 'Factory Reset (Cancella WiFi e Stato Orologio)',
     msg_pulse: 'Impulso inviato (+1 min)', msg_flip: 'Polarita invertita', msg_align: 'Orologio allineato a NTP',
     msg_paused: 'Motore in pausa', msg_resumed: 'Motore riattivato', msg_time_saved: 'Ora orologio salvata',
-    msg_cfg_saved: 'Impostazioni salvate', msg_wifi_saved: 'WiFi salvata! Riavvio in corso...',
+    msg_cfg_saved: 'Impostazioni salvate', msg_wifi_saved: 'WiFi salvata! Riavvio in corso...', msg_offline_saved: 'Modalita offline attivata! Riavvio in AP...',
     msg_reset_ok: 'Factory reset completato. Riavvio...', msg_enter_ssid: 'Inserisci un SSID',
+    msg_invalid_ip: 'Indirizzo IP, subnet mask, gateway o DNS non valido',
     msg_confirm_reset: 'Cancellare credenziali WiFi e stato orologio e riavviare in modalita Setup AP?',
     msg_scanning: 'Scansione in corso...', msg_no_net: 'Nessuna rete trovata', msg_scan_fail: 'Scansione fallita',
     msg_fail: 'Operazione fallita',
-    mode_single: 'Singolo (Alt)', mode_double: 'Doppio (+24V / -24V)', next_pol: 'Prossimo',
+    mode_single: 'Singolo (Alt)', mode_double: 'Doppio (+ / -)', next_pol: 'Prossimo',
     dst_on: 'Ora Legale', dst_off: 'Ora Solare', healthy: 'OK', err: 'ERRORE',
     diff_ahead: 'in anticipo', diff_behind: 'indietro',
-    st_IN_SYNC: 'SINCRONIZZATO', st_NEEDS_TIME_SET: 'IMPOSTA ORA', st_WAITING_NTP: 'ATTESA NTP',
-    st_CATCHING_UP: 'RECUPERO', st_AHEAD_WAITING: 'IN ANTICIPO (ATTESA)', st_PAUSED_NEXT_DAY: 'FERMO (>MAX)', st_DISABLED: 'IN PAUSA', st_FLASH_ERROR: 'ERRORE FLASH'
+    st_IN_SYNC: 'SINCRONIZZATO', st_OFFLINE: 'OFFLINE (IMPULSI)', st_NEEDS_TIME_SET: 'IMPOSTA ORA', st_WAITING_NTP: 'ATTESA NTP',
+    st_CATCHING_UP: 'RECUPERO', st_AHEAD_WAITING: 'IN ANTICIPO (ATTESA)', st_PAUSED_NEXT_DAY: 'FERMO (>MAX)', st_DISABLED: 'IN PAUSA', st_BROWNOUT_HALT: 'FERMO: BROWNOUT', st_FLASH_ERROR: 'ERRORE FLASH',
+    offline_diff: 'Standalone (1 impulso / 60 s)'
   },
   en: {
     tab_ctrl: 'Control', tab_cfg: 'Settings', tab_wifi: 'WiFi & System',
-    ntp_time: 'NTP Local Time', clk_time: 'Solari Clock',
+    ntp_time: 'NTP Local Time', next_pulse_lbl: 'Next Pulse In', clk_time: 'Solari Clock',
     lbl_state: 'Engine State', lbl_mode: 'Pulse Mode / Next Polarity',
     lbl_diff: 'Offset / DST', lbl_pulses: 'Total Pulses',
     hdr_manual: 'Manual Control & Sync',
@@ -267,38 +352,56 @@ const I18N = {
     hdr_flash: 'Flash Wear-Leveling & Hardware',
     lbl_jrn_health: 'Journal Status', lbl_jrn_slot: 'Ring-Buffer Position', lbl_jrn_wear: 'Writes / Erase Cycles',
     hdr_motor_cfg: 'Motor & Pulse Settings', lbl_pulse_mode: 'Pulse Mode',
-    opt_single: 'Single Pulse (Alternating +24V / -24V)', opt_double: 'Double Pulse (+24V then -24V per minute)',
+    opt_single: 'Single Pulse (Alternating + / -)', opt_double: 'Double Pulse (+ then - per minute)',
+    lbl_pwm_preset: 'Effective Voltage (25 kHz PWM)', lbl_pwm_pct: 'PWM Duty (25-100%)',
+    opt_pwm_100: '100% - Full DC (12V / 24V)', opt_pwm_75: '75% - Reduced (~9V @ 12V)',
+    opt_pwm_50: '50% - Half (~6V @ 12V, 6V clocks)', opt_pwm_35: '35% - Soft (~4.2V @ 12V)',
+    opt_pwm_custom: 'Custom (%)',
+    hint_pwm: '100% = full steady DC. Below 100% uses ultrasonic 25 kHz Drive/Brake PWM on DRV8870: 50% with the 12V switch outputs ~6V effective on pure electromagnetic coils while halving boost/PSU load.',
     lbl_pulse_ms: 'Pulse Duration (ms)', lbl_double_gap: 'Double Pulse Gap (ms)',
     lbl_min_int: 'Min Interval Between Pulses (ms)', lbl_max_cat: 'Max Catchup (min, 0=unlimited)',
     hdr_time_cfg: 'Time, Automatic DST & OLED',
     lbl_dst_auto: 'Automatic Daylight Saving Time (DST)',
     hint_dst: 'In Spring advances +60 min automatically; in Autumn halts the clock for 60 min until real time catches up.',
     lbl_tz_preset: 'Timezone Preset',
-    opt_tz_pick: '-- Select preset --',
+    opt_tz_pick: '-- Custom --',
     opt_tz_cet: 'Europe / Rome, Milan, Berlin, Paris (CET/CEST)',
     opt_tz_uk: 'Europe / London (GMT/BST)',
     opt_tz_utc: 'UTC (No DST)',
     lbl_tz_posix: 'POSIX Timezone String', lbl_ntp_srv: 'NTP Server',
     lbl_oled_br: 'OLED Brightness (10-255)', lbl_oled_to: 'OLED Auto-Off (sec, 0=always on)',
-    lbl_sleep_to: 'Light Sleep idle timeout (sec, 0=disabled; wakes on BOOT button)',
+    lbl_sleep_to: 'Light Sleep / offline AP auto-off idle timeout (sec, 0=disabled; wakes on BOOT/QR)',
+    lbl_leds_off: 'Disable all onboard LEDs (RUN and TX)',
+    hint_leds_off: 'Turns off both white (RUN) and red (TX) LEDs right after boot. Only a brief TX flash remains during the first ~200 ms of ROM boot.',
     btn_save_cfg: 'Save Settings',
-    hdr_wifi: 'WiFi Client Configuration', btn_scan: 'Scan WiFi Networks',
-    lbl_wifi_pass: 'WiFi Password', btn_save_wifi: 'Save WiFi & Reboot',
+    hdr_wifi: 'Network Mode & WiFi', btn_scan: 'Scan WiFi Networks',
+    lbl_offline_mode: 'Offline Mode / No internet (pulse-only + Access Point)',
+    hint_offline_mode: 'No WiFi client or NTP: sends 1 pulse every 60 s using the internal 40 MHz quartz crystal. The Solari-Autopilot AP (192.168.4.1) turns off after the idle timeout and wakes on pressing QR/BOOT. Saved WiFi credentials are preserved.',
+    lbl_wifi_pass: 'WiFi Password', btn_save_wifi: 'Save WiFi & Reboot', btn_save_offline: 'Enable Offline & Reboot',
+    lbl_static_ip: 'Use static IP (disable DHCP)', lbl_static_addr: 'IP Address',
+    lbl_static_mask: 'Subnet Mask', lbl_static_gw: 'Gateway', lbl_static_dns: 'DNS (optional)',
+    hint_static_ip: 'If DNS is left empty, Gateway is used. If unreachable, hold BOOT for 10s for Factory Reset.',
     ph_ssid: 'WiFi network name', ph_pass: 'Password (leave empty if open)',
-    hdr_sys: 'System', lbl_fw: 'Firmware Version',
+    ph_pass_keep: 'Leave empty to keep saved password',
+    hdr_sys: 'System', lbl_fw: 'Firmware Version', lbl_reset_info: 'Last Reset / Brownouts',
+    btn_clear_bod: 'Dismiss warning', msg_bod_cleared: 'Brownout warning cleared',
+    bod_warn_prefix: 'WARNING: detected ', bod_warn_suffix: ' brownout(s) (last reset: {r}). Check power supply (min 5V/2-3A), USB cable, or 12V/24V switch.',
+    bod_halt_prefix: 'MOTOR HALTED: ', bod_halt_suffix: ' consecutive brownouts during pulses. Check power supply (min 5V/2-3A), USB cable, or 12V/24V switch, then click "Resume Motor".',
     btn_reset: 'Factory Reset (Erase WiFi & Clock State)',
     msg_pulse: 'Pulse sent (+1 min)', msg_flip: 'Next polarity flipped', msg_align: 'Clock aligned to NTP',
     msg_paused: 'Motor paused', msg_resumed: 'Motor resumed', msg_time_saved: 'Physical clock time saved',
-    msg_cfg_saved: 'Settings saved', msg_wifi_saved: 'WiFi saved! Rebooting...',
+    msg_cfg_saved: 'Settings saved', msg_wifi_saved: 'WiFi saved! Rebooting...', msg_offline_saved: 'Offline mode enabled! Rebooting into AP...',
     msg_reset_ok: 'Factory reset complete. Rebooting...', msg_enter_ssid: 'Enter SSID',
+    msg_invalid_ip: 'Invalid IP address, subnet mask, gateway, or DNS',
     msg_confirm_reset: 'Erase WiFi credentials and clock state and reboot into Setup AP?',
     msg_scanning: 'Scanning...', msg_no_net: 'No networks found', msg_scan_fail: 'Scan failed',
     msg_fail: 'Operation failed',
-    mode_single: 'Single (Alt)', mode_double: 'Double (+24V / -24V)', next_pol: 'Next',
+    mode_single: 'Single (Alt)', mode_double: 'Double (+ / -)', next_pol: 'Next',
     dst_on: 'DST (Summer)', dst_off: 'Standard', healthy: 'HEALTHY', err: 'ERROR',
     diff_ahead: 'ahead', diff_behind: 'behind',
-    st_IN_SYNC: 'IN SYNC', st_NEEDS_TIME_SET: 'SET TIME', st_WAITING_NTP: 'WAIT NTP',
-    st_CATCHING_UP: 'CATCHING UP', st_AHEAD_WAITING: 'AHEAD (WAITING)', st_PAUSED_NEXT_DAY: 'PAUSED (>MAX)', st_DISABLED: 'PAUSED', st_FLASH_ERROR: 'FLASH ERR'
+    st_IN_SYNC: 'IN SYNC', st_OFFLINE: 'OFFLINE (PULSE)', st_NEEDS_TIME_SET: 'SET TIME', st_WAITING_NTP: 'WAIT NTP',
+    st_CATCHING_UP: 'CATCHING UP', st_AHEAD_WAITING: 'AHEAD (WAITING)', st_PAUSED_NEXT_DAY: 'PAUSED (>MAX)', st_DISABLED: 'PAUSED', st_BROWNOUT_HALT: 'HALT: BROWNOUT', st_FLASH_ERROR: 'FLASH ERR',
+    offline_diff: 'Standalone (1 pulse / 60 s)'
   }
 };
 
@@ -320,6 +423,7 @@ function applyLang() {
     const k = el.getAttribute('data-i18n-ph');
     el.placeholder = t(k);
   });
+  toggleOfflineMode();
   if (lastStatus) renderStatus(lastStatus);
 }
 
@@ -367,29 +471,63 @@ async function apiPost(url, payload, okMsg) {
 
 function renderStatus(d) {
   const c = d.clock, w = d.wifi, j = d.journal;
-  motorEnabled = c.motor_enabled;
+  const isOffline = !!c.offline_mode;
+  motorEnabled = !!(c.motor_enabled && !c.brownout_halted);
 
-  document.getElementById('ntpTime').textContent = c.ntp_synced ? (pad2(c.now_hour) + ':' + pad2(c.now_minute)) : '--:--';
+  document.getElementById('ntpTimeLbl').textContent = isOffline ? t('next_pulse_lbl') : t('ntp_time');
+  if (isOffline) {
+    document.getElementById('ntpTime').textContent = (c.next_pulse_sec >= 0) ? ('00:' + pad2(c.next_pulse_sec)) : '--:--';
+  } else {
+    document.getElementById('ntpTime').textContent = c.ntp_synced ? (pad2(c.now_hour) + ':' + pad2(c.now_minute)) : '--:--';
+  }
   document.getElementById('clkTime').textContent = c.clock_valid ? (pad2(c.clock_hour) + ':' + pad2(c.clock_minute)) : '--:--';
 
   const stTxt = t('st_' + c.state);
   document.getElementById('stState').textContent = stTxt;
   const isSingle = (c.pulse_mode === 'single');
+  const pwmPct = c.pulse_pwm_pct || 100;
+  const pwmTag = (pwmPct < 100) ? (' | PWM ' + pwmPct + '%') : '';
   document.getElementById('lblMode').textContent = isSingle ? t('lbl_mode') : t('lbl_pulse_mode');
   document.getElementById('stMode').textContent = isSingle
-    ? (t('mode_single') + ' / ' + t('next_pol') + ': ' + c.next_polarity)
-    : t('mode_double');
-  const diffStr = c.diff_minutes === 0
-    ? '0 min'
-    : (c.diff_minutes > 0 ? ('+' + c.diff_minutes + ' min (' + t('diff_ahead') + ')') : (c.diff_minutes + ' min (' + t('diff_behind') + ')'));
-  document.getElementById('stDiff').textContent = diffStr + ' / ' + (c.is_dst ? t('dst_on') : t('dst_off'));
+    ? (t('mode_single') + pwmTag + ' / ' + t('next_pol') + ': ' + c.next_polarity)
+    : (t('mode_double') + pwmTag);
+  if (isOffline) {
+    document.getElementById('stDiff').textContent = t('offline_diff');
+  } else {
+    const diffStr = c.diff_minutes === 0
+      ? '0 min'
+      : (c.diff_minutes > 0 ? ('+' + c.diff_minutes + ' min (' + t('diff_ahead') + ')') : (c.diff_minutes + ' min (' + t('diff_behind') + ')'));
+    document.getElementById('stDiff').textContent = diffStr + ' / ' + (c.is_dst ? t('dst_on') : t('dst_off'));
+  }
   document.getElementById('stPulses').textContent = c.total_pulses;
 
   const b = document.getElementById('hdrBadge');
   b.textContent = stTxt;
-  b.className = 'badge ' + (c.state === 'IN_SYNC' ? 'ok' : (c.state === 'FLASH_ERROR' ? 'err' : 'warn'));
+  const okStates = (c.state === 'IN_SYNC' || c.state === 'OFFLINE');
+  const errStates = (c.state === 'FLASH_ERROR' || c.state === 'BROWNOUT_HALT');
+  b.className = 'badge ' + (okStates ? 'ok' : (errStates ? 'err' : 'warn'));
 
+  document.getElementById('btnAlign').style.display = isOffline ? 'none' : '';
   document.getElementById('btnToggleMotor').textContent = motorEnabled ? t('btn_pause') : t('btn_resume');
+
+  const bodEl = document.getElementById('bodBanner');
+  const bodMsg = document.getElementById('bodMsg');
+  const bodBtn = document.getElementById('btnClearBod');
+  const bodCnt = c.brownout_count || 0;
+  const rr = c.reset_reason || 'UNKNOWN';
+  if (c.brownout_halted) {
+    bodEl.className = 'alert err';
+    bodEl.style.display = 'block';
+    bodMsg.textContent = t('bod_halt_prefix') + (c.consec_pulse_resets || bodCnt) + t('bod_halt_suffix');
+    bodBtn.style.display = 'none';
+  } else if (bodCnt > 0) {
+    bodEl.className = 'alert warn';
+    bodEl.style.display = 'block';
+    bodMsg.textContent = t('bod_warn_prefix') + bodCnt + t('bod_warn_suffix').replace('{r}', rr);
+    bodBtn.style.display = '';
+  } else {
+    bodEl.style.display = 'none';
+  }
 
   document.getElementById('stJrnHealth').textContent = j.healthy ? t('healthy') : t('err');
   document.getElementById('stJrnSlot').textContent = 'Sec ' + j.sector + '/' + j.total_sectors + ' (Slot ' + j.slot + '/' + j.total_slots + ')';
@@ -398,6 +536,7 @@ function renderStatus(d) {
 
   document.getElementById('sysVer').textContent = d.version;
   document.getElementById('sysUp').textContent = Math.floor(d.uptime_s / 60) + ' min';
+  document.getElementById('sysReset').textContent = rr + ' / ' + bodCnt;
 
   if (w.state === 'AP_SETUP' && !window._apAutoTab) {
     window._apAutoTab = true;
@@ -418,17 +557,32 @@ async function loadConfig() {
     const r = await fetch('/api/config');
     const c = await r.json();
     document.getElementById('cfgPulseMode').value = c.pulse_mode;
+    document.getElementById('cfgPwmPct').value = c.pulse_pwm_pct || 100;
+    syncPwmPreset();
     document.getElementById('cfgPulseMs').value = c.pulse_duration_ms;
     document.getElementById('cfgDoubleGap').value = c.double_pulse_gap_ms;
     document.getElementById('cfgMinInt').value = c.min_pulse_interval_ms;
     document.getElementById('cfgMaxCat').value = c.max_catchup_minutes;
     document.getElementById('cfgDstEn').checked = (c.dst_enabled !== false);
     document.getElementById('cfgTz').value = c.timezone;
+    syncTzPreset();
     document.getElementById('cfgNtp').value = c.ntp_server;
     document.getElementById('cfgOledBr').value = c.oled_brightness;
     document.getElementById('cfgOledTo').value = c.oled_timeout_sec;
     document.getElementById('cfgSleepTo').value = c.sleep_timeout_sec;
+    document.getElementById('cfgLedsOff').checked = !!c.leds_disabled;
+    document.getElementById('wifiOfflineMode').checked = !!c.offline_mode;
     if (c.wifi_ssid) document.getElementById('wifiSsid').value = c.wifi_ssid;
+    const passEl = document.getElementById('wifiPass');
+    passEl.setAttribute('data-i18n-ph', c.wifi_configured ? 'ph_pass_keep' : 'ph_pass');
+    passEl.placeholder = t(passEl.getAttribute('data-i18n-ph'));
+    document.getElementById('wifiStaticEn').checked = !!c.static_ip_enabled;
+    document.getElementById('wifiIp').value = c.static_ip || '';
+    document.getElementById('wifiMask').value = c.static_netmask || '';
+    document.getElementById('wifiGw').value = c.static_gateway || '';
+    document.getElementById('wifiDns').value = c.static_dns || '';
+    toggleStaticIp();
+    toggleOfflineMode();
   } catch (e) {}
 }
 
@@ -443,9 +597,28 @@ function setPhysicalTime() {
   apiPost('/api/clock/set', { hour: parseInt(parts[0], 10), minute: parseInt(parts[1], 10) }, t('msg_time_saved'));
 }
 
+function syncTzPreset() {
+  const tz = document.getElementById('cfgTz').value.trim();
+  const sel = document.getElementById('tzPreset');
+  const match = Array.from(sel.options).some(o => o.value && o.value === tz);
+  sel.value = match ? tz : '';
+}
+
+function applyPwmPreset() {
+  const v = document.getElementById('cfgPwmPreset').value;
+  if (v !== 'custom') document.getElementById('cfgPwmPct').value = v;
+}
+
+function syncPwmPreset() {
+  const v = String(parseInt(document.getElementById('cfgPwmPct').value, 10) || 100);
+  const sel = document.getElementById('cfgPwmPreset');
+  sel.value = ['100', '75', '50', '35'].includes(v) ? v : 'custom';
+}
+
 function saveConfig() {
   apiPost('/api/config', {
     pulse_mode: document.getElementById('cfgPulseMode').value,
+    pulse_pwm_pct: parseInt(document.getElementById('cfgPwmPct').value, 10) || 100,
     pulse_duration_ms: parseInt(document.getElementById('cfgPulseMs').value, 10),
     double_pulse_gap_ms: parseInt(document.getElementById('cfgDoubleGap').value, 10),
     min_pulse_interval_ms: parseInt(document.getElementById('cfgMinInt').value, 10),
@@ -455,7 +628,8 @@ function saveConfig() {
     ntp_server: document.getElementById('cfgNtp').value.trim(),
     oled_brightness: parseInt(document.getElementById('cfgOledBr').value, 10),
     oled_timeout_sec: parseInt(document.getElementById('cfgOledTo').value, 10),
-    sleep_timeout_sec: parseInt(document.getElementById('cfgSleepTo').value, 10)
+    sleep_timeout_sec: parseInt(document.getElementById('cfgSleepTo').value, 10),
+    leds_disabled: document.getElementById('cfgLedsOff').checked
   }, t('msg_cfg_saved'));
 }
 
@@ -486,11 +660,55 @@ async function scanWifi() {
   }
 }
 
+function toggleOfflineMode() {
+  const off = document.getElementById('wifiOfflineMode').checked;
+  document.getElementById('wifiStaFields').style.display = off ? 'none' : 'block';
+  const btn = document.getElementById('btnSaveWifi');
+  btn.textContent = off ? t('btn_save_offline') : t('btn_save_wifi');
+}
+
+function toggleStaticIp() {
+  const on = document.getElementById('wifiStaticEn').checked;
+  document.getElementById('staticIpFields').style.display = on ? 'block' : 'none';
+}
+
+function isValidIpv4(s, checkMask) {
+  if (!/^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(s)) return false;
+  const p = s.split('.').map(Number);
+  if (p.some(v => v > 255)) return false;
+  const m = ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+  if (m === 0 || m === 0xFFFFFFFF) return false;
+  if (checkMask) {
+    const inv = (~m) >>> 0;
+    if ((((inv + 1) & inv) >>> 0) !== 0) return false;
+  }
+  return true;
+}
+
 function saveWifi() {
+  const offline_mode = document.getElementById('wifiOfflineMode').checked;
+  if (offline_mode) {
+    apiPost('/api/wifi/save', { offline_mode: true }, t('msg_offline_saved'));
+    return;
+  }
   const ssid = document.getElementById('wifiSsid').value.trim();
   const pass = document.getElementById('wifiPass').value;
+  const static_ip_enabled = document.getElementById('wifiStaticEn').checked;
+  const static_ip = document.getElementById('wifiIp').value.trim();
+  const static_netmask = document.getElementById('wifiMask').value.trim();
+  const static_gateway = document.getElementById('wifiGw').value.trim();
+  const static_dns = document.getElementById('wifiDns').value.trim();
   if (!ssid) { toast(t('msg_enter_ssid')); return; }
-  apiPost('/api/wifi/save', { ssid, pass }, t('msg_wifi_saved'));
+  if (static_ip_enabled) {
+    if (!isValidIpv4(static_ip, false) || !isValidIpv4(static_netmask, true) ||
+        !isValidIpv4(static_gateway, false) || (static_dns && !isValidIpv4(static_dns, false))) {
+      toast(t('msg_invalid_ip'));
+      return;
+    }
+  }
+  apiPost('/api/wifi/save', {
+    ssid, pass, static_ip_enabled, static_ip, static_netmask, static_gateway, static_dns
+  }, t('msg_wifi_saved'));
 }
 
 function factoryReset() {

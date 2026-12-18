@@ -318,13 +318,9 @@ bool oled_draw_qr_screen(const char *payload, const char *line1, const char *lin
     int oy = 16 + (48 - box) / 2;
     if (oy < 16) oy = 16;
 
-    // Top yellow header bar (y=0..15)
+    // Top yellow header bar (y=0..15): title only (never split IP across yellow/blue gap!)
     if (line1) oled_draw_str(4, 4, line1, 1, true);
-    if (line2) {
-        int l2x = 124 - (int)strlen(line2) * 6;
-        if (l2x < 52) l2x = 52;
-        oled_draw_str(l2x, 4, line2, 1, true);
-    }
+    oled_draw_str(82, 4, "SCAN QR", 1, true);
 
     // Draw bright quiet-zone background + dark QR modules inside blue zone
     oled_fill_rect(ox, oy, box, box, true);
@@ -340,11 +336,12 @@ bool oled_draw_qr_screen(const char *payload, const char *line1, const char *lin
         }
     }
 
-    // Remaining info lines in blue zone to the right of the QR box
+    // All info lines (URL/IP/status) cleanly inside the blue zone to the right of the QR box
     int tx = ox + box + 5;
     if (tx < OLED_WIDTH - 5) {
-        if (line3) oled_draw_str(tx, 24, line3, 1, true);
-        if (line4) oled_draw_str(tx, 38, line4, 1, true);
+        if (line2) oled_draw_str(tx, 21, line2, 1, true);
+        if (line3) oled_draw_str(tx, 35, line3, 1, true);
+        if (line4) oled_draw_str(tx, 49, line4, 1, true);
     }
 #else
     int qr_px = qr.size;

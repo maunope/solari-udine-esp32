@@ -1,6 +1,7 @@
 #include "web_server.h"
 #include "nvs_config.h"
 #include "clock_engine.h"
+#include "motor_driver.h"
 #include "wifi_manager.h"
 #include "oled_72x40.h"
 #include "flash_journal.h"
@@ -93,12 +94,14 @@ static esp_err_t handle_captive_redirect(httpd_req_t *req) {
 static const char *run_state_to_str(clock_run_state_t st) {
     switch (st) {
         case CLOCK_STATE_OK:              return "IN_SYNC";
+        case CLOCK_STATE_OFFLINE_OK:      return "OFFLINE";
         case CLOCK_STATE_NEEDS_TIME_SET:  return "NEEDS_TIME_SET";
         case CLOCK_STATE_WAITING_NTP:     return "WAITING_NTP";
         case CLOCK_STATE_CATCHING_UP:     return "CATCHING_UP";
         case CLOCK_STATE_AHEAD_WAITING:   return "AHEAD_WAITING";
         case CLOCK_STATE_PAUSED_NEXT_DAY: return "PAUSED_NEXT_DAY";
         case CLOCK_STATE_DISABLED:        return "DISABLED";
+        case CLOCK_STATE_BROWNOUT_HALT:   return "BROWNOUT_HALT";
         case CLOCK_STATE_FLASH_ERROR:     return "FLASH_ERROR";
         default:                          return "UNKNOWN";
     }
@@ -107,6 +110,7 @@ static const char *run_state_to_str(clock_run_state_t st) {
 static const char *wifi_state_to_str(wifi_state_t st) {
     switch (st) {
         case WIFI_STATE_AP_SETUP:       return "AP_SETUP";
+        case WIFI_STATE_AP_OFFLINE:     return "AP_OFFLINE";
         case WIFI_STATE_STA_CONNECTING: return "CONNECTING";
         case WIFI_STATE_STA_CONNECTED:  return "CONNECTED";
         case WIFI_STATE_STA_FAILED:     return "FAILED";
@@ -135,11 +139,18 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
     cJSON *clk = cJSON_AddObjectToObject(root, "clock");
     cJSON_AddStringToObject(clk, "state", run_state_to_str(cs.run_state));
     cJSON_AddBoolToObject(clk, "ntp_synced", cs.ntp_synced);
+    cJSON_AddBoolToObject(clk, "offline_mode", cs.offline_mode);
+    cJSON_AddBoolToObject(clk, "brownout_halted", cs.brownout_halted);
+    cJSON_AddNumberToObject(clk, "consec_pulse_resets", cs.consec_pulse_resets);
+    cJSON_AddNumberToObject(clk, "brownout_count", cs.brownout_count);
+    cJSON_AddStringToObject(clk, "reset_reason", cs.reset_reason);
+    cJSON_AddNumberToObject(clk, "next_pulse_sec", cs.next_pulse_sec);
     cJSON_AddBoolToObject(clk, "clock_valid", cs.clock_valid);
     cJSON_AddBoolToObject(clk, "motor_enabled", cs.motor_enabled);
     cJSON_AddBoolToObject(clk, "is_dst", cs.is_dst);
     cJSON_AddBoolToObject(clk, "paused_next_day", cs.paused_till_next_day);
     cJSON_AddStringToObject(clk, "pulse_mode", cs.pulse_mode == PULSE_MODE_SINGLE ? "single" : "double");
+    cJSON_AddNumberToObject(clk, "pulse_pwm_pct", cs.pulse_pwm_pct);
     cJSON_AddStringToObject(clk, "next_polarity", cs.next_polarity >= 0 ? "+" : "-");
     cJSON_AddNumberToObject(clk, "now_hour", cs.now_hour);
     cJSON_AddNumberToObject(clk, "now_minute", cs.now_minute);
@@ -168,11 +179,17 @@ static esp_err_t handle_api_config_get(httpd_req_t *req) {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "wifi_ssid", cfg.wifi_ssid);
     cJSON_AddBoolToObject(root, "wifi_configured", cfg.wifi_configured);
+    cJSON_AddBoolToObject(root, "static_ip_enabled", cfg.static_ip.enabled);
+    cJSON_AddStringToObject(root, "static_ip", cfg.static_ip.ip);
+    cJSON_AddStringToObject(root, "static_netmask", cfg.static_ip.netmask);
+    cJSON_AddStringToObject(root, "static_gateway", cfg.static_ip.gateway);
+    cJSON_AddStringToObject(root, "static_dns", cfg.static_ip.dns);
     cJSON_AddStringToObject(root, "pulse_mode", cfg.pulse_mode == PULSE_MODE_SINGLE ? "single" : "double");
     cJSON_AddNumberToObject(root, "pulse_duration_ms", cfg.pulse_duration_ms);
     cJSON_AddNumberToObject(root, "double_pulse_gap_ms", cfg.double_pulse_gap_ms);
     cJSON_AddNumberToObject(root, "min_pulse_interval_ms", cfg.min_pulse_interval_ms);
     cJSON_AddNumberToObject(root, "max_catchup_minutes", cfg.max_catchup_minutes);
+    cJSON_AddNumberToObject(root, "pulse_pwm_pct", cfg.pulse_pwm_pct);
     cJSON_AddBoolToObject(root, "motor_enabled", cfg.motor_enabled);
     cJSON_AddBoolToObject(root, "dst_enabled", cfg.dst_enabled);
     cJSON_AddStringToObject(root, "timezone", cfg.timezone);
@@ -180,6 +197,8 @@ static esp_err_t handle_api_config_get(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "oled_brightness", cfg.oled_brightness);
     cJSON_AddNumberToObject(root, "oled_timeout_sec", cfg.oled_timeout_sec);
     cJSON_AddNumberToObject(root, "sleep_timeout_sec", cfg.sleep_timeout_sec);
+    cJSON_AddBoolToObject(root, "offline_mode", cfg.offline_mode);
+    cJSON_AddBoolToObject(root, "leds_disabled", cfg.leds_disabled);
     return send_json(req, root);
 }
 
@@ -194,6 +213,8 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     nvs_config_get(&cfg);
     bool ntp_changed = false;
     bool tz_changed = false;
+    bool clear_brownout = false;
+    bool leds_changed = false;
 
     cJSON *it = NULL;
     if ((it = cJSON_GetObjectItem(body, "pulse_mode")) && cJSON_IsString(it)) {
@@ -211,8 +232,17 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     if ((it = cJSON_GetObjectItem(body, "max_catchup_minutes")) && cJSON_IsNumber(it)) {
         cfg.max_catchup_minutes = (uint16_t)it->valueint;
     }
+    if ((it = cJSON_GetObjectItem(body, "pulse_pwm_pct")) && cJSON_IsNumber(it)) {
+        int v = it->valueint;
+        if (v < 25) v = 25;
+        if (v > 100) v = 100;
+        cfg.pulse_pwm_pct = (uint8_t)v;
+    }
     if ((it = cJSON_GetObjectItem(body, "motor_enabled")) && cJSON_IsBool(it)) {
         cfg.motor_enabled = cJSON_IsTrue(it);
+        if (cfg.motor_enabled) {
+            clear_brownout = true;
+        }
     }
     if ((it = cJSON_GetObjectItem(body, "dst_enabled")) && cJSON_IsBool(it)) {
         cfg.dst_enabled = cJSON_IsTrue(it);
@@ -240,13 +270,22 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     if ((it = cJSON_GetObjectItem(body, "sleep_timeout_sec")) && cJSON_IsNumber(it)) {
         cfg.sleep_timeout_sec = (uint16_t)it->valueint;
     }
+    if ((it = cJSON_GetObjectItem(body, "leds_disabled")) && cJSON_IsBool(it)) {
+        cfg.leds_disabled = cJSON_IsTrue(it);
+        leds_changed = true;
+    }
+    if ((it = cJSON_GetObjectItem(body, "clear_brownout")) && cJSON_IsTrue(it)) {
+        clear_brownout = true;
+    }
 
     cJSON_Delete(body);
 
     esp_err_t err = nvs_config_set(&cfg);
     if (err == ESP_OK) {
+        if (clear_brownout) clock_engine_clear_brownout();
+        if (leds_changed) motor_driver_set_leds_disabled(cfg.leds_disabled);
         if (tz_changed) clock_engine_apply_timezone(cfg.timezone);
-        if (ntp_changed) clock_engine_start_sntp();
+        if (ntp_changed && !cfg.offline_mode) clock_engine_start_sntp();
     }
 
     cJSON *resp = cJSON_CreateObject();
@@ -319,6 +358,25 @@ static esp_err_t handle_api_wifi_save(httpd_req_t *req) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
         return ESP_FAIL;
     }
+    cJSON *joffline = cJSON_GetObjectItem(body, "offline_mode");
+    bool want_offline = (joffline && cJSON_IsBool(joffline) && cJSON_IsTrue(joffline));
+    if (want_offline) {
+        solari_config_t cur;
+        nvs_config_get(&cur);
+        cur.offline_mode = true;
+        esp_err_t err = nvs_config_set(&cur);
+        cJSON_Delete(body);
+
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+        cJSON_AddBoolToObject(resp, "rebooting", err == ESP_OK);
+        esp_err_t send_err = send_json(req, resp);
+        if (err == ESP_OK) {
+            schedule_reboot();
+        }
+        return send_err;
+    }
+
     cJSON *jssid = cJSON_GetObjectItem(body, "ssid");
     cJSON *jpass = cJSON_GetObjectItem(body, "pass");
     if (!cJSON_IsString(jssid) || jssid->valuestring[0] == '\0') {
@@ -327,13 +385,43 @@ static esp_err_t handle_api_wifi_save(httpd_req_t *req) {
         return ESP_FAIL;
     }
 
+    solari_config_t cur;
+    nvs_config_get(&cur);
+    static_ip_config_t net = cur.static_ip;
+    bool ip_overflow = false;
+    const struct { const char *key; char *dst; size_t sz; } ip_fields[] = {
+        { "static_ip",      net.ip,      sizeof(net.ip) },
+        { "static_netmask", net.netmask, sizeof(net.netmask) },
+        { "static_gateway", net.gateway, sizeof(net.gateway) },
+        { "static_dns",     net.dns,     sizeof(net.dns) },
+    };
+    cJSON *it = cJSON_GetObjectItem(body, "static_ip_enabled");
+    if (it && cJSON_IsBool(it)) {
+        net.enabled = cJSON_IsTrue(it);
+    }
+    for (size_t i = 0; i < sizeof(ip_fields) / sizeof(ip_fields[0]); i++) {
+        it = cJSON_GetObjectItem(body, ip_fields[i].key);
+        if (it && cJSON_IsString(it)) {
+            if (strlen(it->valuestring) >= ip_fields[i].sz) {
+                ip_overflow = true;
+            } else {
+                memcpy(ip_fields[i].dst, it->valuestring, strlen(it->valuestring) + 1);
+            }
+        }
+    }
+
     const char *pass = cJSON_IsString(jpass) ? jpass->valuestring : "";
-    esp_err_t err = nvs_config_set_wifi(jssid->valuestring, pass);
+    esp_err_t err = (net.enabled && ip_overflow)
+        ? ESP_ERR_INVALID_ARG
+        : nvs_config_set_wifi(jssid->valuestring, pass, &net);
     cJSON_Delete(body);
 
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
     cJSON_AddBoolToObject(resp, "rebooting", err == ESP_OK);
+    if (err == ESP_ERR_INVALID_ARG) {
+        cJSON_AddStringToObject(resp, "error", "Invalid static IPv4, subnet mask, gateway, or DNS");
+    }
     esp_err_t send_err = send_json(req, resp);
     if (err == ESP_OK) {
         schedule_reboot();

@@ -18,12 +18,66 @@
 static const char *TAG = "wifi_mgr";
 
 static wifi_status_t s_status;
+static esp_netif_t *s_sta_netif = NULL;
 static SemaphoreHandle_t s_wifi_mutex = NULL;
 static volatile bool s_ap_mode = false;
+static volatile bool s_offline_mode = false;
 static volatile bool s_fallback_ap_active = false;
 static volatile bool s_dns_running = false;
 static volatile bool s_sta_connecting = false;
 static volatile bool s_suspended = false;
+
+static void apply_sta_dns(const solari_config_t *scfg) {
+    if (!s_sta_netif || !scfg->static_ip.enabled) return;
+    const char *dns_str = (scfg->static_ip.dns[0] != '\0') ? scfg->static_ip.dns : scfg->static_ip.gateway;
+    esp_netif_dns_info_t dns = { 0 };
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    if (inet_pton(AF_INET, dns_str, &dns.ip.u_addr.ip4.addr) == 1) {
+        esp_err_t err = esp_netif_set_dns_info(s_sta_netif, ESP_NETIF_DNS_MAIN, &dns);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "esp_netif_set_dns_info failed: %s", esp_err_to_name(err));
+        }
+    }
+}
+
+static __attribute__((noinline)) void apply_sta_dns_from_config(void) {
+    solari_config_t scfg;
+    nvs_config_get(&scfg);
+    apply_sta_dns(&scfg);
+}
+
+static __attribute__((noinline)) int8_t read_sta_rssi(void) {
+    wifi_ap_record_t ap_info;
+    return (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) ? ap_info.rssi : 0;
+}
+
+static void apply_sta_ip_config(const solari_config_t *scfg) {
+    if (!s_sta_netif || !scfg->static_ip.enabled) return;
+    if (!nvs_config_validate_static_ip(&scfg->static_ip)) {
+        ESP_LOGW(TAG, "Invalid static IP config; keeping DHCP");
+        return;
+    }
+    esp_netif_ip_info_t info = { 0 };
+    inet_pton(AF_INET, scfg->static_ip.ip, &info.ip.addr);
+    inet_pton(AF_INET, scfg->static_ip.netmask, &info.netmask.addr);
+    inet_pton(AF_INET, scfg->static_ip.gateway, &info.gw.addr);
+
+    esp_err_t err = esp_netif_dhcpc_stop(s_sta_netif);
+    if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) {
+        ESP_LOGE(TAG, "esp_netif_dhcpc_stop failed: %s", esp_err_to_name(err));
+        return;
+    }
+    err = esp_netif_set_ip_info(s_sta_netif, &info);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_netif_set_ip_info failed: %s; restoring DHCP", esp_err_to_name(err));
+        esp_netif_dhcpc_start(s_sta_netif);
+        return;
+    }
+    apply_sta_dns(scfg);
+    const char *dns_used = (scfg->static_ip.dns[0] != '\0') ? scfg->static_ip.dns : scfg->static_ip.gateway;
+    ESP_LOGI(TAG, "Static IPv4 configured: ip=%s mask=%s gw=%s dns=%s",
+             scfg->static_ip.ip, scfg->static_ip.netmask, scfg->static_ip.gateway, dns_used);
+}
 
 static void dns_captive_portal_task(void *arg) {
     (void)arg;
@@ -58,7 +112,11 @@ static void dns_captive_portal_task(void *arg) {
     socklen_t client_len = sizeof(client);
 
     ESP_LOGI(TAG, "Captive portal DNS responder started on UDP/53");
-    while (s_ap_mode || s_fallback_ap_active) {
+    while (s_ap_mode || s_fallback_ap_active || s_offline_mode) {
+        if (s_suspended) {
+            vTaskDelay(pdMS_TO_TICKS(500));
+            continue;
+        }
         client_len = sizeof(client);
         int len = recvfrom(sock, buf, sizeof(buf) - 16, 0, (struct sockaddr *)&client, &client_len);
         if (len < 12) continue;
@@ -187,11 +245,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
             esp_wifi_set_mode(WIFI_MODE_STA);
         }
 
-        wifi_ap_record_t ap_info;
-        int8_t rssi = 0;
-        if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
-            rssi = ap_info.rssi;
-        }
+        int8_t rssi = read_sta_rssi();
 
         xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
         s_status.state = WIFI_STATE_STA_CONNECTED;
@@ -199,6 +253,8 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         s_status.rssi = rssi;
         snprintf(s_status.ip_str, sizeof(s_status.ip_str), IPSTR, IP2STR(&ev->ip_info.ip));
         xSemaphoreGive(s_wifi_mutex);
+
+        apply_sta_dns_from_config();
 
         ESP_LOGI(TAG, "Connected to WiFi! IP: %s (RSSI %d)", s_status.ip_str, rssi);
         clock_engine_start_sntp();
@@ -214,7 +270,7 @@ esp_err_t wifi_manager_init(void) {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    esp_netif_create_default_wifi_sta();
+    s_sta_netif = esp_netif_create_default_wifi_sta();
     esp_netif_create_default_wifi_ap();
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
@@ -225,8 +281,22 @@ esp_err_t wifi_manager_init(void) {
 
     solari_config_t scfg;
     nvs_config_get(&scfg);
+    s_offline_mode = scfg.offline_mode;
 
-    if (!scfg.wifi_configured) {
+    if (scfg.offline_mode) {
+        s_ap_mode = true;
+        xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
+        s_status.state = WIFI_STATE_AP_OFFLINE;
+        strncpy(s_status.ssid, DEFAULT_AP_SSID, sizeof(s_status.ssid) - 1);
+        strncpy(s_status.ip_str, "192.168.4.1", sizeof(s_status.ip_str) - 1);
+        xSemaphoreGive(s_wifi_mutex);
+
+        start_ap_interface();
+        ESP_ERROR_CHECK(esp_wifi_start());
+        ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+
+        ESP_LOGI(TAG, "Offline AP started: SSID='%s' IP=192.168.4.1 (no STA/NTP)", DEFAULT_AP_SSID);
+    } else if (!scfg.wifi_configured) {
         s_ap_mode = true;
         xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
         s_status.state = WIFI_STATE_AP_SETUP;
@@ -253,6 +323,7 @@ esp_err_t wifi_manager_init(void) {
 
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_cfg));
+        apply_sta_ip_config(&scfg);
         ESP_ERROR_CHECK(esp_wifi_start());
         ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
@@ -314,19 +385,51 @@ int wifi_manager_scan(wifi_scan_item_t *out_items, int max_items) {
 }
 
 void wifi_manager_suspend(void) {
-    if (s_ap_mode || s_suspended) return;
+    if (s_suspended) return;
+    if (s_ap_mode && !s_offline_mode) return;
     s_suspended = true;
-    ESP_LOGI(TAG, "Suspending WiFi for light sleep");
+    ESP_LOGI(TAG, "Suspending WiFi (%s)", s_offline_mode ? "offline AP idle" : "light sleep");
     esp_wifi_stop();
 }
 
 void wifi_manager_resume(void) {
-    if (s_ap_mode || !s_suspended) return;
+    if (!s_suspended) return;
+    if (s_ap_mode && !s_offline_mode) return;
     s_suspended = false;
+    if (s_offline_mode) {
+        xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
+        s_status.state = WIFI_STATE_AP_OFFLINE;
+        strncpy(s_status.ssid, DEFAULT_AP_SSID, sizeof(s_status.ssid) - 1);
+        strncpy(s_status.ip_str, "192.168.4.1", sizeof(s_status.ip_str) - 1);
+        s_status.rssi = 0;
+        xSemaphoreGive(s_wifi_mutex);
+        ESP_LOGI(TAG, "Resuming Offline AP '%s' (192.168.4.1)", DEFAULT_AP_SSID);
+        start_ap_interface();
+        esp_wifi_start();
+        esp_wifi_set_ps(WIFI_PS_NONE);
+        return;
+    }
     xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
     s_status.state = WIFI_STATE_STA_CONNECTING;
     s_status.retry_count = 0;
     xSemaphoreGive(s_wifi_mutex);
     ESP_LOGI(TAG, "Resuming WiFi STA");
+    solari_config_t scfg;
+    nvs_config_get(&scfg);
+    apply_sta_ip_config(&scfg);
     esp_wifi_start();
+}
+
+bool wifi_manager_is_suspended(void) {
+    return s_suspended;
+}
+
+bool wifi_manager_ap_has_clients(void) {
+    if (!s_offline_mode || s_suspended) return false;
+    wifi_sta_list_t list;
+    memset(&list, 0, sizeof(list));
+    if (esp_wifi_ap_get_sta_list(&list) == ESP_OK) {
+        return list.num > 0;
+    }
+    return false;
 }

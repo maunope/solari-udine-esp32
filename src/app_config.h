@@ -19,6 +19,9 @@
 // Onboard BOOT button (active LOW, internal pull-up) & Status LED (active LOW)
 #define PIN_BTN_USER        GPIO_NUM_9
 #define PIN_LED_STATUS      GPIO_NUM_8
+#ifdef MOTOR_DRIVER_DRV8870
+#define PIN_LED_TX          GPIO_NUM_21  // v2.5 red TX LED (active LOW, U0TXD)
+#endif
 
 // L293D H-Bridge control pins (channels 1+2 paralleled for 1.2A drive)
 #define PIN_MOTOR_IN1       GPIO_NUM_3
@@ -32,13 +35,44 @@
 #define DEFAULT_NTP_SERVER          "pool.ntp.org"
 #define DEFAULT_TIMEZONE_POSIX      "CET-1CEST,M3.5.0,M10.5.0/3"
 
+// Optional compile-time WiFi and static IPv4 defaults (override via build_flags
+// in platformio.ini; leave empty for Setup AP / DHCP configured via Web UI).
+#ifndef DEFAULT_WIFI_SSID
+#define DEFAULT_WIFI_SSID           ""
+#endif
+#ifndef DEFAULT_WIFI_PASS
+#define DEFAULT_WIFI_PASS           ""
+#endif
+#ifndef DEFAULT_STATIC_IP_ENABLED
+#define DEFAULT_STATIC_IP_ENABLED   0
+#endif
+#ifndef DEFAULT_STATIC_IP
+#define DEFAULT_STATIC_IP           ""
+#endif
+#ifndef DEFAULT_STATIC_NETMASK
+#define DEFAULT_STATIC_NETMASK      ""
+#endif
+#ifndef DEFAULT_STATIC_GATEWAY
+#define DEFAULT_STATIC_GATEWAY      ""
+#endif
+#ifndef DEFAULT_STATIC_DNS
+#define DEFAULT_STATIC_DNS          ""
+#endif
+
 #define DEFAULT_PULSE_DURATION_MS   600
 #define DEFAULT_DOUBLE_GAP_MS       300
 #define DEFAULT_MIN_INTERVAL_MS     3000
 #define DEFAULT_MAX_CATCHUP_MIN     120
+#define DEFAULT_PULSE_PWM_PCT       100  // 100 = full DC; 25..99 = 25 kHz slow-decay PWM (50% @ 12V = ~6V)
 #define DEFAULT_OLED_BRIGHTNESS     220
 #define DEFAULT_OLED_TIMEOUT_SEC    0    // 0 = always on
-#define DEFAULT_SLEEP_TIMEOUT_SEC   120  // Light sleep after 2 min of inactivity (0 = disabled)
+#define DEFAULT_SLEEP_TIMEOUT_SEC   120  // Light sleep / offline AP off after 2 min idle (0 = disabled)
+#define DEFAULT_OFFLINE_MODE        false
+#define DEFAULT_LEDS_DISABLED       false
+
+#define BOOT_PULSE_DELAY_MS         5000   // Defer first auto pulse past WiFi RF cal/assoc/DHCP
+#define BROWNOUT_RETRY_DELAY_MS     15000  // Backoff after a single mid-pulse reset
+#define BROWNOUT_HALT_THRESHOLD     2      // Halt auto pulses after N consecutive mid-pulse resets
 
 #define BTN_FACTORY_RESET_MS        10000
 #define QR_OVERLAY_TIMEOUT_MS       30000

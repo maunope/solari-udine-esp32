@@ -76,19 +76,41 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
     // Priority 2: Unconfigured Setup AP mode -> always show QR code for http://192.168.4.1
     if (ws.state == WIFI_STATE_AP_SETUP) {
         // Uppercase HTTP://192.168.4.1 fits QR Version 1 (21x21) Alphanumeric mode!
+#ifdef OLED_TYPE_096_128X64
+        oled_draw_qr_screen("HTTP://192.168.4.1", "SETUP AP", "SOLARI", "192.168.4.1", "OPEN WIFI");
+#else
         oled_draw_qr_screen("HTTP://192.168.4.1", "SETUP", "SOLARI", "192.168", ".4.1");
+#endif
         oled_flush();
         return;
     }
 
-    // Priority 3: Short-press QR overlay with current STA IP
+    // Priority 3: Short-press QR overlay with current STA IP (or Offline AP IP)
     if (qr_overlay) {
-        if (ws.state == WIFI_STATE_STA_CONNECTED && ws.ip_str[0] != '\0') {
+        if (ws.state == WIFI_STATE_AP_OFFLINE) {
+#ifdef OLED_TYPE_096_128X64
+            oled_draw_qr_screen("HTTP://192.168.4.1", "OFFLINE AP", "SOLARI", "192.168.4.1", "AP MODE");
+#else
+            oled_draw_qr_screen("HTTP://192.168.4.1", "AP UI", "SOLARI", "192.168", ".4.1");
+#endif
+        } else if (ws.state == WIFI_STATE_STA_CONNECTED && ws.ip_str[0] != '\0') {
             char url[32];
-            char l1[12], l2[12];
             snprintf(url, sizeof(url), "HTTP://%s", ws.ip_str);
+#ifdef OLED_TYPE_096_128X64
+            char rssi_buf[16];
+            snprintf(rssi_buf, sizeof(rssi_buf), "%d dBm", (int)ws.rssi);
+            if (strlen(ws.ip_str) <= 12) {
+                oled_draw_qr_screen(url, "WEB UI", "HTTP://", ws.ip_str, rssi_buf);
+            } else {
+                char l1[12], l2[12];
+                split_ip_lines(ws.ip_str, l1, sizeof(l1), l2, sizeof(l2));
+                oled_draw_qr_screen(url, "WEB UI", l1, l2, rssi_buf);
+            }
+#else
+            char l1[12], l2[12];
             split_ip_lines(ws.ip_str, l1, sizeof(l1), l2, sizeof(l2));
             oled_draw_qr_screen(url, "WEB UI", l1, l2, "OK");
+#endif
         } else {
             oled_clear();
             oled_draw_str(4, 4,  "NO WIFI IP", 1, true);
@@ -109,7 +131,11 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
     }
 
     if (ws.state == WIFI_STATE_STA_FAILED) {
+#ifdef OLED_TYPE_096_128X64
+        oled_draw_qr_screen("HTTP://192.168.4.1", "ERR WIFI", "SOLARI AP", "192.168.4.1", "RETRY 30s");
+#else
         oled_draw_qr_screen("HTTP://192.168.4.1", "ERR", "WIFI", "AP:", ".4.1");
+#endif
         oled_flush();
         return;
     }
@@ -117,9 +143,12 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
     // Priority 5: Normal operational dashboard (72x40)
     oled_clear();
 
-    char time_buf[8];
+    char time_buf[16];
+    unsigned next_sec = (cs.next_pulse_sec >= 0 && cs.next_pulse_sec <= 99) ? (unsigned)cs.next_pulse_sec : 0U;
     if (cs.clock_valid) {
         snprintf(time_buf, sizeof(time_buf), "%02d:%02d", cs.clock_hour, cs.clock_minute);
+    } else if (cs.offline_mode && cs.next_pulse_sec >= 0) {
+        snprintf(time_buf, sizeof(time_buf), "00:%02u", next_sec);
     } else if (cs.ntp_synced) {
         snprintf(time_buf, sizeof(time_buf), "%02d:%02d", cs.now_hour, cs.now_minute);
     } else {
@@ -128,20 +157,49 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
 
     // Middle status line
     const char *st_label = "OK";
-    if (ws.state == WIFI_STATE_STA_CONNECTING)           st_label = "WIFI...";
-    else if (cs.run_state == CLOCK_STATE_NEEDS_TIME_SET) st_label = "ADJ TIME";
-    else if (cs.run_state == CLOCK_STATE_WAITING_NTP)    st_label = "ERR NTP";
-    else if (cs.run_state == CLOCK_STATE_DISABLED)       st_label = "PAUSED";
-    else if (cs.run_state == CLOCK_STATE_AHEAD_WAITING)  st_label = "AHEAD";
-    else if (cs.run_state == CLOCK_STATE_PAUSED_NEXT_DAY) st_label = "HOLD>MAX";
-    else if (cs.run_state == CLOCK_STATE_CATCHING_UP)    st_label = "SYNCING";
+    if (cs.run_state == CLOCK_STATE_BROWNOUT_HALT)         st_label = "BROWNOUT";
+    else if (cs.run_state == CLOCK_STATE_DISABLED)         st_label = "PAUSED";
+    else if (cs.brownout_count > 0 &&
+             (cs.run_state == CLOCK_STATE_OK ||
+              cs.run_state == CLOCK_STATE_OFFLINE_OK))     st_label = "BOD WARN";
+    else if (cs.run_state == CLOCK_STATE_OFFLINE_OK)       st_label = "OFFLINE";
+    else if (ws.state == WIFI_STATE_STA_CONNECTING)        st_label = "WIFI...";
+    else if (cs.run_state == CLOCK_STATE_NEEDS_TIME_SET)   st_label = "ADJ TIME";
+    else if (cs.run_state == CLOCK_STATE_WAITING_NTP)      st_label = "ERR NTP";
+    else if (cs.run_state == CLOCK_STATE_AHEAD_WAITING)    st_label = "AHEAD";
+    else if (cs.run_state == CLOCK_STATE_PAUSED_NEXT_DAY)  st_label = "HOLD>MAX";
+    else if (cs.run_state == CLOCK_STATE_CATCHING_UP)      st_label = "SYNCING";
 
-    // Pulse mode + polarity + DST
-    char bottom[16];
-    if (cs.pulse_mode == PULSE_MODE_SINGLE) {
-        snprintf(bottom, sizeof(bottom), "1P(%c) %s",
-                 cs.next_polarity >= 0 ? '+' : '-',
-                 cs.is_dst ? "DST" : "STD");
+    // Pulse mode + polarity + PWM / DST (or countdown in offline mode)
+    char bottom[24];
+    unsigned pwm_pct = (cs.pulse_pwm_pct >= 25 && cs.pulse_pwm_pct <= 100) ? cs.pulse_pwm_pct : 100U;
+    if (cs.offline_mode) {
+        if (cs.pulse_mode == PULSE_MODE_SINGLE) {
+            if (pwm_pct < 100U) {
+                snprintf(bottom, sizeof(bottom), "1P%c %2u%% %02us",
+                         cs.next_polarity >= 0 ? '+' : '-', pwm_pct, next_sec);
+            } else {
+                snprintf(bottom, sizeof(bottom), "1P(%c) %02us",
+                         cs.next_polarity >= 0 ? '+' : '-', next_sec);
+            }
+        } else if (pwm_pct < 100U) {
+            snprintf(bottom, sizeof(bottom), "2P %2u%% %02us", pwm_pct, next_sec);
+        } else {
+            snprintf(bottom, sizeof(bottom), "2P(+-) %02us", next_sec);
+        }
+    } else if (cs.pulse_mode == PULSE_MODE_SINGLE) {
+        if (pwm_pct < 100U) {
+            snprintf(bottom, sizeof(bottom), "1P%c %2u%% %s",
+                     cs.next_polarity >= 0 ? '+' : '-', pwm_pct,
+                     cs.is_dst ? "DST" : "STD");
+        } else {
+            snprintf(bottom, sizeof(bottom), "1P(%c) %s",
+                     cs.next_polarity >= 0 ? '+' : '-',
+                     cs.is_dst ? "DST" : "STD");
+        }
+    } else if (pwm_pct < 100U) {
+        snprintf(bottom, sizeof(bottom), "2P %2u%% %s",
+                 pwm_pct, cs.is_dst ? "DST" : "STD");
     } else {
         snprintf(bottom, sizeof(bottom), "2P(+-)%s",
                  cs.is_dst ? "DST" : "STD");
@@ -149,21 +207,44 @@ static void render_oled_ui(bool qr_overlay, const button_state_t *btn) {
 
 #ifdef OLED_TYPE_096_128X64
     // Dual-color 0.96" 128x64 layout (y=0..15 yellow header, y=16..63 blue main area):
-    // Top yellow bar: status (left) + pulse mode / DST (right)
+    // Top yellow bar: status (left) + pulse mode / PWM / DST (right)
     oled_draw_str(4, 4, st_label, 1, true);
     int bx = 124 - (int)strlen(bottom) * 6;
     if (bx < 56) bx = 56;
     oled_draw_str(bx, 4, bottom, 1, true);
-    // Main blue zone: big 3x centered HH:MM (y=21..42, never crosses y=15/16 color gap)
-    oled_draw_str(19, 21, time_buf, 3, true);
-    // Bottom blue line: LAN IP or title
-    if (ws.state == WIFI_STATE_STA_CONNECTED && ws.ip_str[0] != '\0') {
-        int ipx = (128 - (int)strlen(ws.ip_str) * 6) / 2;
-        if (ipx < 2) ipx = 2;
-        oled_draw_str(ipx, 52, ws.ip_str, 1, true);
-    } else {
-        oled_draw_str(16, 52, "SOLARI AUTOPILOT", 1, true);
+
+    // Main blue zone: big 3x centered physical clock HH:MM (y=20..41)
+    if (!cs.clock_valid && !cs.offline_mode) {
+        snprintf(time_buf, sizeof(time_buf), "--:--");
     }
+    oled_draw_str(19, 20, time_buf, 3, true);
+
+    // Bottom blue line (y=51..58): live NTP time (+ offset) instead of IP (IP is on QR screen)
+    char sub[24];
+    if (cs.offline_mode) {
+        if (cs.clock_valid && cs.next_pulse_sec >= 0) {
+            snprintf(sub, sizeof(sub), "NEXT PULSE 00:%02u", next_sec);
+        } else {
+            snprintf(sub, sizeof(sub), "OFFLINE PULSE");
+        }
+    } else if (cs.ntp_synced) {
+        unsigned nh = (cs.now_hour >= 0 && cs.now_hour < 24) ? (unsigned)cs.now_hour : 0U;
+        unsigned nm = (cs.now_minute >= 0 && cs.now_minute < 60) ? (unsigned)cs.now_minute : 0U;
+        unsigned ns = (cs.now_second >= 0 && cs.now_second < 60) ? (unsigned)cs.now_second : 0U;
+        if (cs.clock_valid && cs.diff_minutes != 0) {
+            int dm = cs.diff_minutes;
+            if (dm > 999) dm = 999;
+            if (dm < -999) dm = -999;
+            snprintf(sub, sizeof(sub), "NTP %02u:%02u:%02u %+dm", nh, nm, ns, dm);
+        } else {
+            snprintf(sub, sizeof(sub), "NTP %02u:%02u:%02u", nh, nm, ns);
+        }
+    } else {
+        snprintf(sub, sizeof(sub), "NTP --:--:--");
+    }
+    int subx = (128 - (int)strlen(sub) * 6) / 2;
+    if (subx < 2) subx = 2;
+    oled_draw_str(subx, 51, sub, 1, true);
 #else
     // Compact 72x40 layout: 2x centered HH:MM (5 chars * 12px = 60px -> x=6)
     oled_draw_str(6, 2, time_buf, 2, true);
@@ -218,6 +299,10 @@ static void run_light_sleep_loop(void) {
         esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
         gpio_wakeup_disable(PIN_BTN_USER);
 
+        solari_config_t wake_cfg;
+        nvs_config_get(&wake_cfg);
+        motor_driver_set_leds_disabled(wake_cfg.leds_disabled);
+
         if (cause == ESP_SLEEP_WAKEUP_GPIO) {
             ESP_LOGI(TAG, "Woken from Light Sleep by BOOT button!");
             break;
@@ -234,10 +319,11 @@ void app_main(void) {
     // 1. Safe motor pin init FIRST (forces L293D EN/IN1/IN2 LOW immediately)
     ESP_ERROR_CHECK(motor_driver_init());
 
-    // 2. Load configuration from NVS
+    // 2. Load configuration from NVS and immediately apply LED disable preference
     ESP_ERROR_CHECK(nvs_config_init());
     solari_config_t cfg;
     nvs_config_get(&cfg);
+    motor_driver_set_leds_disabled(cfg.leds_disabled);
 
     // 3. Init onboard 0.42" 72x40 OLED
     if (oled_init() == ESP_OK) {
@@ -264,6 +350,7 @@ void app_main(void) {
     int64_t last_activity_us = esp_timer_get_time();
     int64_t last_oled_draw_us = 0;
     bool prev_btn_pressed = false;
+    bool woke_offline_ap_this_press = false;
 
     while (1) {
         button_state_t bstate;
@@ -274,18 +361,29 @@ void app_main(void) {
         if (bstate.pressed) {
             last_activity_us = esp_timer_get_time();
             oled_set_power(true);
+            if (wifi_manager_is_suspended()) {
+                wifi_manager_resume();
+                qr_overlay = true;
+                qr_start_us = last_activity_us;
+                woke_offline_ap_this_press = true;
+                force_redraw = true;
+            }
             if (bstate.held_ms >= 2000) {
                 force_redraw = true;
             }
         }
 
         if (bev == BTN_EVENT_SHORT_PRESS) {
-            qr_overlay = !qr_overlay;
-            qr_start_us = esp_timer_get_time();
-            last_activity_us = qr_start_us;
-            oled_set_power(true);
-            force_redraw = true;
-            ESP_LOGI(TAG, "Short press -> QR overlay %s", qr_overlay ? "ON" : "OFF");
+            if (woke_offline_ap_this_press) {
+                woke_offline_ap_this_press = false;
+            } else {
+                qr_overlay = !qr_overlay;
+                qr_start_us = esp_timer_get_time();
+                last_activity_us = qr_start_us;
+                oled_set_power(true);
+                force_redraw = true;
+                ESP_LOGI(TAG, "Short press -> QR overlay %s", qr_overlay ? "ON" : "OFF");
+            }
         } else if (bev == BTN_EVENT_FACTORY_RESET) {
             ESP_LOGW(TAG, "10s hold -> FACTORY RESET!");
             if (oled_is_healthy()) {
@@ -308,37 +406,66 @@ void app_main(void) {
         if (force_redraw || (now_us - last_oled_draw_us) >= 250000LL) {
             last_oled_draw_us = now_us;
 
-            // Optional OLED auto-off timeout (only in normal STA mode, never during AP setup or QR)
+            if (!bstate.pressed) {
+                woke_offline_ap_this_press = false;
+            }
+
+            // Optional OLED auto-off timeout (never during AP setup, QR overlay, or brownout halt)
             nvs_config_get(&cfg);
             wifi_status_t ws;
             wifi_manager_get_status(&ws);
-            if (cfg.oled_timeout_sec > 0 && ws.state != WIFI_STATE_AP_SETUP && !qr_overlay && !bstate.pressed) {
-                int64_t idle_s = (now_us - last_activity_us) / 1000000LL;
-                oled_set_power(idle_s < cfg.oled_timeout_sec);
-            } else {
-                oled_set_power(true);
-            }
-
-            render_oled_ui(qr_overlay, &bstate);
-
-            // Enter Light Sleep if idle >= sleep_timeout_sec (and in normal STA operational mode)
-            int64_t http_us = web_server_get_last_activity_us();
-            if (http_us > last_activity_us) last_activity_us = http_us;
-
             clock_status_t cs;
             clock_engine_get_status(&cs);
+
+            int64_t http_us = web_server_get_last_activity_us();
+            if (http_us > last_activity_us) last_activity_us = http_us;
+            if (wifi_manager_ap_has_clients()) last_activity_us = now_us;
             int64_t idle_s = (now_us - last_activity_us) / 1000000LL;
-            if (cfg.sleep_timeout_sec > 0 &&
-                ws.state == WIFI_STATE_STA_CONNECTED &&
-                cs.clock_valid && cs.ntp_synced &&
-                cs.run_state != CLOCK_STATE_CATCHING_UP &&
-                !bstate.pressed &&
-                idle_s >= cfg.sleep_timeout_sec) {
-                run_light_sleep_loop();
-                last_activity_us = esp_timer_get_time();
-                qr_overlay = true;
-                qr_start_us = last_activity_us;
-                last_oled_draw_us = 0;
+
+            if (cfg.offline_mode && wifi_manager_is_suspended()) {
+                // Keep OLED and WiFi AP off while running on the 40 MHz crystal for accurate 60s pulses
+                if (cs.run_state == CLOCK_STATE_BROWNOUT_HALT) {
+                    oled_set_power(true);
+                    render_oled_ui(false, &bstate);
+                }
+            } else {
+                if (cfg.oled_timeout_sec > 0 &&
+                    ws.state != WIFI_STATE_AP_SETUP &&
+                    cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
+                    !qr_overlay && !bstate.pressed) {
+                    oled_set_power(idle_s < cfg.oled_timeout_sec);
+                } else {
+                    oled_set_power(true);
+                }
+
+                render_oled_ui(qr_overlay, &bstate);
+
+                if (cfg.offline_mode) {
+                    // Turn off AP & OLED after idle timeout WITHOUT entering Light Sleep
+                    // (ESP32-C3 without external 32 kHz crystal drifts on INT_RC in Light Sleep)
+                    if (cfg.sleep_timeout_sec > 0 &&
+                        !wifi_manager_ap_has_clients() &&
+                        cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
+                        !bstate.pressed &&
+                        idle_s >= cfg.sleep_timeout_sec) {
+                        ESP_LOGI(TAG, "Offline idle -> stopping AP & OLED (40MHz crystal kept active)");
+                        qr_overlay = false;
+                        oled_set_power(false);
+                        wifi_manager_suspend();
+                    }
+                } else if (cfg.sleep_timeout_sec > 0 &&
+                           ws.state == WIFI_STATE_STA_CONNECTED &&
+                           cs.clock_valid && cs.ntp_synced &&
+                           cs.run_state != CLOCK_STATE_CATCHING_UP &&
+                           cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
+                           !bstate.pressed &&
+                           idle_s >= cfg.sleep_timeout_sec) {
+                    run_light_sleep_loop();
+                    last_activity_us = esp_timer_get_time();
+                    qr_overlay = true;
+                    qr_start_us = last_activity_us;
+                    last_oled_draw_us = 0;
+                }
             }
         }
         vTaskDelay(pdMS_TO_TICKS(20));
