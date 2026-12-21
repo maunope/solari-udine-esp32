@@ -27,6 +27,7 @@ typedef struct {
     uint32_t consec_pulse_resets;
     uint32_t brownout_count;
     char reset_reason[20];
+    char clock_name[33];
     int next_pulse_sec;
     bool clock_valid;
     bool motor_enabled;

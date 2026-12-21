@@ -155,7 +155,7 @@ static void start_ap_interface(void) {
     wifi_config_t ap_cfg = { 0 };
     strncpy((char *)ap_cfg.ap.ssid, DEFAULT_AP_SSID, sizeof(ap_cfg.ap.ssid) - 1);
     ap_cfg.ap.ssid_len = (uint8_t)strlen(DEFAULT_AP_SSID);
-    ap_cfg.ap.channel = 1;
+    ap_cfg.ap.channel = 6;
     ap_cfg.ap.max_connection = 4;
     ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
 
@@ -261,6 +261,43 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     }
 }
 
+static void apply_sta_hostname(const solari_config_t *scfg) {
+    if (!s_sta_netif) return;
+    char host[33] = "solari-autopilot";
+    if (scfg && scfg->clock_name[0] != '\0') {
+        char slug[25];
+        size_t o = 0;
+        bool prev_dash = true;
+        for (const char *p = scfg->clock_name; *p && o + 1 < sizeof(slug); p++) {
+            unsigned char ch = (unsigned char)*p;
+            if (ch >= 'A' && ch <= 'Z') ch = (unsigned char)(ch + ('a' - 'A'));
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+                slug[o++] = (char)ch;
+                prev_dash = false;
+            } else if (!prev_dash) {
+                slug[o++] = '-';
+                prev_dash = true;
+            }
+        }
+        while (o > 0 && slug[o - 1] == '-') o--;
+        slug[o] = '\0';
+        if (o > 0) {
+            snprintf(host, sizeof(host), "solari-%s", slug);
+        }
+    }
+    esp_netif_set_hostname(s_sta_netif, host);
+    ESP_LOGI(TAG, "STA DHCP hostname: %s", host);
+}
+
+static void apply_board_tx_power(void) {
+#ifndef MOTOR_DRIVER_DRV8870
+    // ESP32-C3 0.42" OLED / SuperMini ceramic antenna self-interferes with the 40 MHz crystal at 20 dBm;
+    // capping TX power to 8.5 dBm (34 * 0.25 dBm) stabilizes AP beacons & STA association.
+    esp_wifi_set_max_tx_power(34);
+    ESP_LOGI(TAG, "Applied ESP32-C3 0.42\" OLED WiFi TX power cap (8.5 dBm)");
+#endif
+}
+
 esp_err_t wifi_manager_init(void) {
     if (!s_wifi_mutex) {
         s_wifi_mutex = xSemaphoreCreateMutex();
@@ -293,6 +330,7 @@ esp_err_t wifi_manager_init(void) {
 
         start_ap_interface();
         ESP_ERROR_CHECK(esp_wifi_start());
+        apply_board_tx_power();
         ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
         ESP_LOGI(TAG, "Offline AP started: SSID='%s' IP=192.168.4.1 (no STA/NTP)", DEFAULT_AP_SSID);
@@ -306,6 +344,7 @@ esp_err_t wifi_manager_init(void) {
 
         start_ap_interface();
         ESP_ERROR_CHECK(esp_wifi_start());
+        apply_board_tx_power();
         ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
         ESP_LOGI(TAG, "Setup AP started: SSID='%s' IP=192.168.4.1", DEFAULT_AP_SSID);
@@ -323,8 +362,10 @@ esp_err_t wifi_manager_init(void) {
 
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_cfg));
+        apply_sta_hostname(&scfg);
         apply_sta_ip_config(&scfg);
         ESP_ERROR_CHECK(esp_wifi_start());
+        apply_board_tx_power();
         ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
         xTaskCreate(wifi_reconnect_task, "wifi_reconn", 3072, NULL, 3, NULL);
@@ -406,6 +447,7 @@ void wifi_manager_resume(void) {
         ESP_LOGI(TAG, "Resuming Offline AP '%s' (192.168.4.1)", DEFAULT_AP_SSID);
         start_ap_interface();
         esp_wifi_start();
+        apply_board_tx_power();
         esp_wifi_set_ps(WIFI_PS_NONE);
         return;
     }
@@ -416,8 +458,10 @@ void wifi_manager_resume(void) {
     ESP_LOGI(TAG, "Resuming WiFi STA");
     solari_config_t scfg;
     nvs_config_get(&scfg);
+    apply_sta_hostname(&scfg);
     apply_sta_ip_config(&scfg);
     esp_wifi_start();
+    apply_board_tx_power();
 }
 
 bool wifi_manager_is_suspended(void) {

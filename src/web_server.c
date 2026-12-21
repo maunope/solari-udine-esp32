@@ -127,6 +127,7 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "version", APP_VERSION);
+    cJSON_AddStringToObject(root, "clock_name", cs.clock_name);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000LL));
     cJSON_AddBoolToObject(root, "oled_healthy", oled_is_healthy());
 
@@ -177,6 +178,7 @@ static esp_err_t handle_api_config_get(httpd_req_t *req) {
     nvs_config_get(&cfg);
 
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "clock_name", cfg.clock_name);
     cJSON_AddStringToObject(root, "wifi_ssid", cfg.wifi_ssid);
     cJSON_AddBoolToObject(root, "wifi_configured", cfg.wifi_configured);
     cJSON_AddBoolToObject(root, "static_ip_enabled", cfg.static_ip.enabled);
@@ -217,6 +219,10 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     bool leds_changed = false;
 
     cJSON *it = NULL;
+    if ((it = cJSON_GetObjectItem(body, "clock_name")) && cJSON_IsString(it)) {
+        strncpy(cfg.clock_name, it->valuestring, sizeof(cfg.clock_name) - 1);
+        cfg.clock_name[sizeof(cfg.clock_name) - 1] = '\0';
+    }
     if ((it = cJSON_GetObjectItem(body, "pulse_mode")) && cJSON_IsString(it)) {
         cfg.pulse_mode = (strcmp(it->valuestring, "double") == 0) ? PULSE_MODE_DOUBLE : PULSE_MODE_SINGLE;
     }

@@ -45,6 +45,7 @@ bool nvs_config_validate_static_ip(const static_ip_config_t *cfg) {
 
 static void set_defaults(solari_config_t *c) {
     memset(c, 0, sizeof(*c));
+    copy_str(c->clock_name, sizeof(c->clock_name), DEFAULT_CLOCK_NAME);
     copy_str(c->wifi_ssid, sizeof(c->wifi_ssid), DEFAULT_WIFI_SSID);
     copy_str(c->wifi_pass, sizeof(c->wifi_pass), DEFAULT_WIFI_PASS);
     c->wifi_configured = (c->wifi_ssid[0] != '\0');
@@ -70,7 +71,25 @@ static void set_defaults(solari_config_t *c) {
     c->leds_disabled = DEFAULT_LEDS_DISABLED;
 }
 
+static void sanitize_clock_name(char *s, size_t max_len) {
+    if (!s || max_len == 0) return;
+    s[max_len - 1] = '\0';
+    // Strip control chars and trim leading/trailing spaces
+    char *start = s;
+    while (*start && ((unsigned char)*start <= 0x20)) start++;
+    size_t out = 0;
+    for (char *p = start; *p && out + 1 < max_len; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch >= 0x20 && ch != 0x7F) {
+            s[out++] = (char)ch;
+        }
+    }
+    while (out > 0 && s[out - 1] == ' ') out--;
+    s[out] = '\0';
+}
+
 static void clamp_config(solari_config_t *c) {
+    sanitize_clock_name(c->clock_name, sizeof(c->clock_name));
     if (c->pulse_mode != PULSE_MODE_SINGLE && c->pulse_mode != PULSE_MODE_DOUBLE) {
         c->pulse_mode = PULSE_MODE_SINGLE;
     }
@@ -119,7 +138,10 @@ esp_err_t nvs_config_init(void) {
     nvs_handle_t h;
     err = nvs_open(NVS_NS, NVS_READONLY, &h);
     if (err == ESP_OK) {
-        size_t len = sizeof(s_cfg.wifi_ssid);
+        size_t len = sizeof(s_cfg.clock_name);
+        nvs_get_str(h, "clk_name", s_cfg.clock_name, &len);
+
+        len = sizeof(s_cfg.wifi_ssid);
         nvs_get_str(h, "wifi_ssid", s_cfg.wifi_ssid, &len);
 
         len = sizeof(s_cfg.wifi_pass);
@@ -186,6 +208,7 @@ static esp_err_t save_locked(const solari_config_t *c) {
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
 
+    nvs_set_str(h, "clk_name", c->clock_name);
     nvs_set_str(h, "wifi_ssid", c->wifi_ssid);
     nvs_set_str(h, "wifi_pass", c->wifi_pass);
     nvs_set_u8(h, "st_ip_en", c->static_ip.enabled ? 1 : 0);

@@ -55,7 +55,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 </head>
 <body>
 <header>
-  <h1>Solari Udine AutoPilot</h1>
+  <h1 id="hdrTitle">Solari Udine AutoPilot</h1>
   <div class="hdr-right">
     <div class="lang-sw">
       <button id="langIt" onclick="setLang('it')">IT</button>
@@ -83,7 +83,7 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
         <div id="ntpTime" class="val">--:--</div>
       </div>
       <div class="flap">
-        <div class="lbl" data-i18n="clk_time">Orologio Solari</div>
+        <div id="clkTimeLbl" class="lbl" data-i18n="clk_time">Orologio Solari</div>
         <div id="clkTime" class="val">--:--</div>
       </div>
     </div>
@@ -121,6 +121,8 @@ input,select{width:100%;padding:9px;border-radius:6px;border:1px solid var(--bor
 <div id="tab-cfg" class="panel">
   <div class="card">
     <h2 data-i18n="hdr_motor_cfg">Impostazioni Motore &amp; Impulsi</h2>
+    <label data-i18n="lbl_clock_name">Nome Orologio (opzionale, mostrato nella UI e come hostname DHCP)</label>
+    <input id="cfgClockName" type="text" maxlength="32" data-i18n-ph="ph_clock_name" placeholder="es. Boselli Icon 30, Cifra 12 Salotto">
     <label data-i18n="lbl_pulse_mode">Modalita Impulso</label>
     <select id="cfgPulseMode">
       <option value="single" data-i18n="opt_single">Singolo Impulso (Alternato + / -)</option>
@@ -286,7 +288,10 @@ const I18N = {
     btn_save_time: 'Salva Ora Orologio',
     hdr_flash: 'Flash Wear-Leveling & Hardware',
     lbl_jrn_health: 'Stato Journal', lbl_jrn_slot: 'Posizione Ring-Buffer', lbl_jrn_wear: 'Scritture / Cicli Erase',
-    hdr_motor_cfg: 'Impostazioni Motore & Impulsi', lbl_pulse_mode: 'Modalita Impulso',
+    hdr_motor_cfg: 'Impostazioni Motore & Impulsi',
+    lbl_clock_name: 'Nome Orologio (opzionale, mostrato nella UI e come hostname DHCP)',
+    ph_clock_name: 'es. Boselli Icon 30, Cifra 12 Salotto',
+    lbl_pulse_mode: 'Modalita Impulso',
     opt_single: 'Singolo Impulso (Alternato + / -)', opt_double: 'Doppio Impulso (+ poi - a ogni minuto)',
     lbl_pwm_preset: 'Tensione Effettiva (PWM 25 kHz)', lbl_pwm_pct: 'Duty PWM (25-100%)',
     opt_pwm_100: '100% - Piena DC (12V / 24V)', opt_pwm_75: '75% - Ridotta (~9V @ 12V)',
@@ -351,7 +356,10 @@ const I18N = {
     btn_save_time: 'Save Clock Time',
     hdr_flash: 'Flash Wear-Leveling & Hardware',
     lbl_jrn_health: 'Journal Status', lbl_jrn_slot: 'Ring-Buffer Position', lbl_jrn_wear: 'Writes / Erase Cycles',
-    hdr_motor_cfg: 'Motor & Pulse Settings', lbl_pulse_mode: 'Pulse Mode',
+    hdr_motor_cfg: 'Motor & Pulse Settings',
+    lbl_clock_name: 'Clock Name (optional, shown in Web UI and as DHCP hostname)',
+    ph_clock_name: 'e.g. Boselli Icon 30, Living Room Cifra 12',
+    lbl_pulse_mode: 'Pulse Mode',
     opt_single: 'Single Pulse (Alternating + / -)', opt_double: 'Double Pulse (+ then - per minute)',
     lbl_pwm_preset: 'Effective Voltage (25 kHz PWM)', lbl_pwm_pct: 'PWM Duty (25-100%)',
     opt_pwm_100: '100% - Full DC (12V / 24V)', opt_pwm_75: '75% - Reduced (~9V @ 12V)',
@@ -474,6 +482,11 @@ function renderStatus(d) {
   const isOffline = !!c.offline_mode;
   motorEnabled = !!(c.motor_enabled && !c.brownout_halted);
 
+  const cname = (d.clock_name || '').trim();
+  document.title = cname ? (cname + ' - Solari AutoPilot') : 'Solari Udine AutoPilot';
+  document.getElementById('hdrTitle').textContent = cname || 'Solari Udine AutoPilot';
+  document.getElementById('clkTimeLbl').textContent = cname || t('clk_time');
+
   document.getElementById('ntpTimeLbl').textContent = isOffline ? t('next_pulse_lbl') : t('ntp_time');
   if (isOffline) {
     document.getElementById('ntpTime').textContent = (c.next_pulse_sec >= 0) ? ('00:' + pad2(c.next_pulse_sec)) : '--:--';
@@ -556,6 +569,7 @@ async function loadConfig() {
   try {
     const r = await fetch('/api/config');
     const c = await r.json();
+    document.getElementById('cfgClockName').value = c.clock_name || '';
     document.getElementById('cfgPulseMode').value = c.pulse_mode;
     document.getElementById('cfgPwmPct').value = c.pulse_pwm_pct || 100;
     syncPwmPreset();
@@ -617,6 +631,7 @@ function syncPwmPreset() {
 
 function saveConfig() {
   apiPost('/api/config', {
+    clock_name: document.getElementById('cfgClockName').value.trim(),
     pulse_mode: document.getElementById('cfgPulseMode').value,
     pulse_pwm_pct: parseInt(document.getElementById('cfgPwmPct').value, 10) || 100,
     pulse_duration_ms: parseInt(document.getElementById('cfgPulseMs').value, 10),

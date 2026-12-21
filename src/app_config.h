@@ -32,6 +32,7 @@
 // Timing & Default Configuration
 // =============================================================================
 #define DEFAULT_AP_SSID             "Solari-Autopilot"
+#define DEFAULT_CLOCK_NAME          ""
 #define DEFAULT_NTP_SERVER          "pool.ntp.org"
 #define DEFAULT_TIMEZONE_POSIX      "CET-1CEST,M3.5.0,M10.5.0/3"
 

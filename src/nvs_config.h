@@ -14,6 +14,7 @@ typedef struct {
 } static_ip_config_t;
 
 typedef struct {
+    char clock_name[33];
     char wifi_ssid[33];
     char wifi_pass[65];
     bool wifi_configured;

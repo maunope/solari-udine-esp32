@@ -439,6 +439,8 @@ void clock_engine_get_status(clock_status_t *out) {
     out->brownout_count = cfg.brownout_count;
     strncpy(out->reset_reason, s_reset_reason_label, sizeof(out->reset_reason) - 1);
     out->reset_reason[sizeof(out->reset_reason) - 1] = '\0';
+    strncpy(out->clock_name, cfg.clock_name, sizeof(out->clock_name) - 1);
+    out->clock_name[sizeof(out->clock_name) - 1] = '\0';
     out->next_pulse_sec = -1;
     if (cfg.offline_mode && cfg.motor_enabled && !s_brownout_halted && s_offline_next_pulse_us > 0) {
         int64_t rem_us = s_offline_next_pulse_us - esp_timer_get_time();

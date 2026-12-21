@@ -330,7 +330,14 @@ void app_main(void) {
         oled_set_contrast(cfg.oled_brightness);
         oled_clear();
         oled_draw_str(6, 6,  "SOLARI", 1, true);
-        oled_draw_str(6, 18, "AUTOPILOT", 1, true);
+        if (cfg.clock_name[0] != '\0') {
+            char splash[21];
+            strncpy(splash, cfg.clock_name, sizeof(splash) - 1);
+            splash[sizeof(splash) - 1] = '\0';
+            oled_draw_str(6, 18, splash, 1, true);
+        } else {
+            oled_draw_str(6, 18, "AUTOPILOT", 1, true);
+        }
         oled_draw_str(6, 30, "v" APP_VERSION, 1, true);
         oled_flush();
     }
