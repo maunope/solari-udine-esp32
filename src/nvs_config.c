@@ -60,6 +60,9 @@ static void set_defaults(solari_config_t *c) {
     c->min_pulse_interval_ms = DEFAULT_MIN_INTERVAL_MS;
     c->max_catchup_minutes = DEFAULT_MAX_CATCHUP_MIN;
     c->pulse_pwm_pct = DEFAULT_PULSE_PWM_PCT;
+    c->pulse_offset_ms = DEFAULT_PULSE_OFFSET_MS;
+    c->unison_mode = DEFAULT_UNISON_MODE;
+    c->wifi_tx_power_qdbm = DEFAULT_WIFI_TX_POWER_QDBM;
     c->motor_enabled = true;
     strncpy(c->timezone, DEFAULT_TIMEZONE_POSIX, sizeof(c->timezone) - 1);
     strncpy(c->ntp_server, DEFAULT_NTP_SERVER, sizeof(c->ntp_server) - 1);
@@ -106,6 +109,23 @@ static void clamp_config(solari_config_t *c) {
 
     if (c->pulse_pwm_pct < 25) c->pulse_pwm_pct = 25;
     if (c->pulse_pwm_pct > 100) c->pulse_pwm_pct = 100;
+
+    if (c->pulse_offset_ms > 500) c->pulse_offset_ms = 500;
+
+    if (c->wifi_tx_power_qdbm != 0) {
+        static const uint8_t valid_qdbm[] = { 8, 20, 28, 34, 44, 52, 56, 60, 66, 72, 80 };
+        uint8_t best = valid_qdbm[0];
+        int best_diff = 255;
+        for (size_t i = 0; i < sizeof(valid_qdbm); i++) {
+            int d = (int)c->wifi_tx_power_qdbm - (int)valid_qdbm[i];
+            if (d < 0) d = -d;
+            if (d < best_diff) {
+                best_diff = d;
+                best = valid_qdbm[i];
+            }
+        }
+        c->wifi_tx_power_qdbm = best;
+    }
 
     if (c->timezone[0] == '\0') {
         strncpy(c->timezone, DEFAULT_TIMEZONE_POSIX, sizeof(c->timezone) - 1);
@@ -175,6 +195,9 @@ esp_err_t nvs_config_init(void) {
         if (nvs_get_u16(h, "min_int", &u16) == ESP_OK) s_cfg.min_pulse_interval_ms = u16;
         if (nvs_get_u16(h, "max_cat", &u16) == ESP_OK) s_cfg.max_catchup_minutes = u16;
         if (nvs_get_u8(h, "pwm_pct", &u8) == ESP_OK) s_cfg.pulse_pwm_pct = u8;
+        if (nvs_get_u16(h, "pls_off", &u16) == ESP_OK) s_cfg.pulse_offset_ms = u16;
+        if (nvs_get_u8(h, "unison", &u8) == ESP_OK) s_cfg.unison_mode = (u8 != 0);
+        if (nvs_get_u8(h, "wifi_tx", &u8) == ESP_OK) s_cfg.wifi_tx_power_qdbm = u8;
         if (nvs_get_u8(h, "mot_en", &u8) == ESP_OK) s_cfg.motor_enabled = (u8 != 0);
         if (nvs_get_u8(h, "dst_en", &u8) == ESP_OK) s_cfg.dst_enabled = (u8 != 0);
         if (nvs_get_u8(h, "oled_br", &u8) == ESP_OK) s_cfg.oled_brightness = u8;
@@ -224,6 +247,9 @@ static esp_err_t save_locked(const solari_config_t *c) {
     nvs_set_u16(h, "min_int", c->min_pulse_interval_ms);
     nvs_set_u16(h, "max_cat", c->max_catchup_minutes);
     nvs_set_u8(h, "pwm_pct", c->pulse_pwm_pct);
+    nvs_set_u16(h, "pls_off", c->pulse_offset_ms);
+    nvs_set_u8(h, "unison", c->unison_mode ? 1 : 0);
+    nvs_set_u8(h, "wifi_tx", c->wifi_tx_power_qdbm);
     nvs_set_u8(h, "mot_en", c->motor_enabled ? 1 : 0);
     nvs_set_u8(h, "dst_en", c->dst_enabled ? 1 : 0);
     nvs_set_u8(h, "oled_br", c->oled_brightness);

@@ -176,13 +176,38 @@ static void wifi_reconnect_task(void *arg) {
 
         xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
         wifi_state_t st = s_status.state;
+        uint32_t retries = s_status.retry_count;
         xSemaphoreGive(s_wifi_mutex);
+
+#ifndef MOTOR_DRIVER_DRV8870
+        // Auto RF watchdog for ESP32-C3 0.42" OLED: if a user raised TX power > 8.5 dBm and
+        // STA drops/fails >= 3 retries, automatically revert to safe 8.5 dBm (and save Auto in NVS)
+        if (!s_suspended && (st == WIFI_STATE_STA_CONNECTING || st == WIFI_STATE_STA_FAILED) && retries >= 3) {
+            int8_t cur_q = 0;
+            if (esp_wifi_get_max_tx_power(&cur_q) == ESP_OK && cur_q > 34) {
+                ESP_LOGW(TAG, "v1.5 RF watchdog: STA failed at %.2f dBm -> reverting to safe 8.5 dBm!", cur_q / 4.0f);
+                esp_wifi_set_max_tx_power(34);
+                solari_config_t scfg;
+                nvs_config_get(&scfg);
+                if (scfg.wifi_tx_power_qdbm > 34) {
+                    scfg.wifi_tx_power_qdbm = 0; // Revert to Auto (8.5 dBm) so reboot stays safe too
+                    nvs_config_set(&scfg);
+                }
+            }
+        }
+#else
+        (void)retries;
+#endif
 
         if (st == WIFI_STATE_STA_FAILED) {
             if (!s_fallback_ap_active) {
                 ESP_LOGW(TAG, "STA failed -> starting fallback AP '%s' (192.168.4.1)", DEFAULT_AP_SSID);
                 s_fallback_ap_active = true;
                 start_ap_interface();
+                esp_wifi_set_ps(WIFI_PS_NONE);
+#ifndef MOTOR_DRIVER_DRV8870
+                esp_wifi_set_max_tx_power(34); // Guarantee reachable 8.5 dBm recovery AP on v1.5
+#endif
                 xSemaphoreTake(s_wifi_mutex, portMAX_DELAY);
                 strncpy(s_status.ip_str, "192.168.4.1", sizeof(s_status.ip_str) - 1);
                 xSemaphoreGive(s_wifi_mutex);
@@ -243,6 +268,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
             ESP_LOGI(TAG, "STA recovered! Disabling fallback AP");
             s_fallback_ap_active = false;
             esp_wifi_set_mode(WIFI_MODE_STA);
+            esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
         }
 
         int8_t rssi = read_sta_rssi();
@@ -290,12 +316,49 @@ static void apply_sta_hostname(const solari_config_t *scfg) {
 }
 
 static void apply_board_tx_power(void) {
-#ifndef MOTOR_DRIVER_DRV8870
-    // ESP32-C3 0.42" OLED / SuperMini ceramic antenna self-interferes with the 40 MHz crystal at 20 dBm;
-    // capping TX power to 8.5 dBm (34 * 0.25 dBm) stabilizes AP beacons & STA association.
-    esp_wifi_set_max_tx_power(34);
-    ESP_LOGI(TAG, "Applied ESP32-C3 0.42\" OLED WiFi TX power cap (8.5 dBm)");
+    solari_config_t scfg;
+    nvs_config_get(&scfg);
+    uint8_t qdbm = scfg.wifi_tx_power_qdbm;
+    if (qdbm == 0) {
+#ifdef MOTOR_DRIVER_DRV8870
+        qdbm = 80; // 20.0 dBm default for shielded WROOM-02 (v2.5 / v2.6)
+#else
+        // ESP32-C3 0.42" OLED / SuperMini ceramic antenna self-interferes with the 40 MHz crystal at 20 dBm;
+        // capping TX power to 8.5 dBm (34 * 0.25 dBm) stabilizes AP beacons & STA association.
+        qdbm = 34;
 #endif
+    }
+#ifndef MOTOR_DRIVER_DRV8870
+    // Anti-lockout safety on v1.5 0.42" OLED:
+    // - AP / recovery AP always capped at 8.5 dBm (34) so setup/fallback AP is never self-jammed.
+    // - STA hard-capped at 15.0 dBm (60); RF watchdog also reverts to 8.5 dBm after 3 failed retries.
+    if (s_ap_mode || s_fallback_ap_active) {
+        if (qdbm > 34) qdbm = 34;
+    } else if (qdbm > 60) {
+        qdbm = 60;
+    }
+#endif
+    if (qdbm < 8) qdbm = 8;
+    if (qdbm > 80) qdbm = 80;
+    esp_err_t err = esp_wifi_set_max_tx_power((int8_t)qdbm);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "WiFi max TX power set to %.2f dBm (qdbm=%u%s)",
+                 qdbm / 4.0f, qdbm, scfg.wifi_tx_power_qdbm == 0 ? ", auto" : "");
+    }
+}
+
+void wifi_manager_apply_tx_power(void) {
+    if (s_suspended) return;
+    apply_board_tx_power();
+}
+
+void wifi_manager_set_high_perf(bool enable) {
+    if (s_suspended) return;
+    if (s_ap_mode || s_fallback_ap_active) {
+        esp_wifi_set_ps(WIFI_PS_NONE);
+        return;
+    }
+    esp_wifi_set_ps(enable ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
 }
 
 esp_err_t wifi_manager_init(void) {
@@ -366,10 +429,10 @@ esp_err_t wifi_manager_init(void) {
         apply_sta_ip_config(&scfg);
         ESP_ERROR_CHECK(esp_wifi_start());
         apply_board_tx_power();
-        ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+        ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
 
         xTaskCreate(wifi_reconnect_task, "wifi_reconn", 3072, NULL, 3, NULL);
-        ESP_LOGI(TAG, "Connecting to WiFi STA: '%s'", scfg.wifi_ssid);
+        ESP_LOGI(TAG, "Connecting to WiFi STA: '%s' (Modem Sleep enabled)", scfg.wifi_ssid);
     }
 
     return ESP_OK;
@@ -383,6 +446,10 @@ void wifi_manager_get_status(wifi_status_t *out) {
         if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
             s_status.rssi = ap_info.rssi;
         }
+    }
+    int8_t tx_q = 0;
+    if (!s_suspended && esp_wifi_get_max_tx_power(&tx_q) == ESP_OK) {
+        s_status.tx_power_qdbm = tx_q;
     }
     *out = s_status;
     xSemaphoreGive(s_wifi_mutex);
@@ -462,6 +529,7 @@ void wifi_manager_resume(void) {
     apply_sta_ip_config(&scfg);
     esp_wifi_start();
     apply_board_tx_power();
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 }
 
 bool wifi_manager_is_suspended(void) {

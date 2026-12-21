@@ -26,6 +26,9 @@ typedef struct {
     uint16_t min_pulse_interval_ms;
     uint16_t max_catchup_minutes;
     uint8_t pulse_pwm_pct;       // 25..100% (100 = steady DC, <100 = 25 kHz slow-decay PWM)
+    uint16_t pulse_offset_ms;    // 0..500 ms fine delay after :00.000 for multi-clock mechanical unison
+    bool unison_mode;            // Same-millisecond multi-clock sync: skips Light Sleep, 15m SNTP
+    uint8_t wifi_tx_power_qdbm;  // 0 = Auto board default, or 8..80 (in 0.25 dBm units)
     bool motor_enabled;
 
     char timezone[64];

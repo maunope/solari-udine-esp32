@@ -35,6 +35,7 @@ typedef struct {
     bool paused_till_next_day;
     pulse_mode_t pulse_mode;
     uint8_t pulse_pwm_pct;
+    bool unison_mode;
 
     int now_hour;
     int now_minute;

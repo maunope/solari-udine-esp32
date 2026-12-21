@@ -35,8 +35,12 @@ Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED**
 
 ![v1.5 Breakout PCB Layout](docs/images/pcb-v1.5-breakout.png)
 
-## Key Features (`v2.3.0` / `v1.3.0`)
+## Key Features (`v2.4.2` / `v1.4.2`)
 
+- **Web UI OTA Firmware Update & Automatic Rollback**: Dual `1.75 MB` OTA partition layout (`ota_0` / `ota_1`, preserving NVS and the `clock_state` ring-buffer at `0x1E0000`) with browser upload (`POST /api/ota`), board-target mismatch guard (`v1.x` vs `v2.x`), and ESP-IDF automatic rollback if a new image fails startup verification.
+- **Multi-Clock Unison (`Scatto Unisono`)**: Precision `:00.000` firing via `gettimeofday()`, automatic 15-minute SNTP resync (30-minute standard), automatic Light Sleep bypass (keeping the `40 MHz` quartz active while OLED Auto-Off still turns the screen off), and a `0-500 ms` fine mechanical delay to align different clock models to a single audible click.
+- **Cool Low-Power Operation (`80 MHz` CPU + Wi-Fi Modem Sleep)**: Runs the ESP32-C3 at `80 MHz` with `WIFI_PS_MIN_MODEM` in STA mode (cutting active ESP32 current by ~65% while keeping the `40 MHz` crystal, Web UI, and OTA always live; switches to `WIFI_PS_NONE` automatically during OTA uploads).
+- **Configurable Wi-Fi TX Power & v1.5 RF Watchdog**: Live `esp_wifi_set_max_tx_power()` selector across all 11 ESP32-C3 hardware steps (`2.0-20.0 dBm`, plus board-aware `Auto`: `8.5 dBm` on v1.5 `0.42"` OLED, `20.0 dBm` on v2.5/v2.6 `WROOM-02`), with `<= 15 dBm` STA ceiling, `8.5 dBm` AP lock, and automatic 3-retry fallback to `8.5 dBm` on v1.5.
 - **Custom Clock Name & DHCP Hostname**: Optional per-clock name (up to 32 chars in **Settings**) displayed in the Web UI header, browser tab `<title>`, clock flap label, OLED boot splash, `/api/status` & `/api/config`, and automatically applied as STA DHCP hostname (`solari-<slug>`).
 
 - **Ultrasonic `25 kHz` Hardware PWM (Drive / Low-Side Slow Decay)**: Configurable `25-100%` duty cycle (`100%` = pure steady DC; `50%` with `SW3 = 12V` outputs `~6.15V` effective on pure electromagnetic coils regardless of coil resistance, halving boost/PSU draw). Verified on a `57 Ohm` 6V Boselli Icon 30 across full-hour flips (`0.66 W`).

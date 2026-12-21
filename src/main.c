@@ -4,6 +4,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_sleep.h"
+#include "esp_ota_ops.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -352,6 +353,16 @@ void app_main(void) {
     ESP_ERROR_CHECK(wifi_manager_init());
     ESP_ERROR_CHECK(web_server_start());
 
+    // 7. Confirm OTA image valid once core subsystems (motor, NVS, OLED, clock, WiFi, HTTP) are up
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
+    if (running && esp_ota_get_state_partition(running, &ota_state) == ESP_OK &&
+        ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+        if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+            ESP_LOGI(TAG, "OTA image on '%s' verified and confirmed (rollback cancelled)", running->label);
+        }
+    }
+
     bool qr_overlay = false;
     int64_t qr_start_us = 0;
     int64_t last_activity_us = esp_timer_get_time();
@@ -461,10 +472,12 @@ void app_main(void) {
                         wifi_manager_suspend();
                     }
                 } else if (cfg.sleep_timeout_sec > 0 &&
+                           !cfg.unison_mode &&
                            ws.state == WIFI_STATE_STA_CONNECTED &&
                            cs.clock_valid && cs.ntp_synced &&
                            cs.run_state != CLOCK_STATE_CATCHING_UP &&
                            cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
+                           !web_server_is_ota_in_progress() &&
                            !bstate.pressed &&
                            idle_s >= cfg.sleep_timeout_sec) {
                     run_light_sleep_loop();

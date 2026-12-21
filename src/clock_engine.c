@@ -1,14 +1,17 @@
 #include "clock_engine.h"
 #include "nvs_config.h"
 #include "motor_driver.h"
+#include "web_server.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/time.h>
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_system.h"
 #include "esp_attr.h"
+#include "esp_rom_sys.h"
 #include "esp_netif_sntp.h"
 #include "esp_sntp.h"
 #include "freertos/FreeRTOS.h"
@@ -128,7 +131,11 @@ void clock_engine_start_sntp(void) {
     sntp_cfg.sync_cb = sntp_sync_cb;
     if (esp_netif_sntp_init(&sntp_cfg) == ESP_OK) {
         s_sntp_started = true;
-        ESP_LOGI(TAG, "SNTP started with server: %s", s_ntp_server_buf);
+        uint32_t interval_ms = cfg.unison_mode ? 900000U : 1800000U;
+        esp_sntp_set_sync_interval(interval_ms);
+        ESP_LOGI(TAG, "SNTP started with server: %s (interval %lu min%s)",
+                 s_ntp_server_buf, (unsigned long)(interval_ms / 60000U),
+                 cfg.unison_mode ? ", unison" : "");
     } else {
         ESP_LOGE(TAG, "Failed to initialize SNTP");
     }
@@ -180,6 +187,8 @@ static void execute_pulse_and_persist(const solari_config_t *cfg, bool advance_m
 }
 
 void clock_engine_step_if_due(void) {
+    if (web_server_is_ota_in_progress()) return;
+
     solari_config_t cfg;
     nvs_config_get(&cfg);
     if (!cfg.motor_enabled) return;
@@ -258,6 +267,15 @@ void clock_engine_step_if_due(void) {
     }
 
     int64_t min_interval_us = (int64_t)cfg.min_pulse_interval_ms * 1000LL;
+    if (fwd == 1 && cfg.pulse_offset_ms > 0) {
+        struct timeval tv;
+        gettimeofday(&tv, NULL);
+        int64_t ms_into_min = (int64_t)(tv.tv_sec % 60) * 1000LL + (int64_t)(tv.tv_usec / 1000LL);
+        if (ms_into_min < (int64_t)cfg.pulse_offset_ms) {
+            xSemaphoreGive(s_state_mutex);
+            return;
+        }
+    }
     if (s_last_auto_pulse_us == 0 || (now_us - s_last_auto_pulse_us) >= min_interval_us) {
         execute_pulse_and_persist(&cfg, true, now_epoch);
         s_last_auto_pulse_us = esp_timer_get_time();
@@ -287,8 +305,44 @@ bool clock_engine_needs_ntp_resync(void) {
 static void clock_engine_task(void *arg) {
     (void)arg;
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(500));
         clock_engine_step_if_due();
+
+        solari_config_t cfg;
+        nvs_config_get(&cfg);
+        if (!cfg.offline_mode && s_ntp_synced && !web_server_is_ota_in_progress()) {
+            struct timeval tv;
+            gettimeofday(&tv, NULL);
+            if (tv.tv_sec >= MIN_VALID_EPOCH) {
+                int64_t target_us = (int64_t)cfg.pulse_offset_ms * 1000LL;
+                int64_t us_into_min = (int64_t)(tv.tv_sec % 60) * 1000000LL + (int64_t)tv.tv_usec;
+                int64_t rem_us = (us_into_min < target_us)
+                    ? (target_us - us_into_min)
+                    : (60000000LL - us_into_min + target_us);
+                if (rem_us > 600000LL) {
+                    vTaskDelay(pdMS_TO_TICKS(500));
+                } else if (rem_us > 25000LL) {
+                    uint32_t wait_ms = (uint32_t)((rem_us - 12000LL) / 1000LL);
+                    if (wait_ms < 10) wait_ms = 10;
+                    vTaskDelay(pdMS_TO_TICKS(wait_ms));
+                } else {
+                    if (rem_us > 10000LL) {
+                        vTaskDelay(1);
+                        gettimeofday(&tv, NULL);
+                        us_into_min = (int64_t)(tv.tv_sec % 60) * 1000000LL + (int64_t)tv.tv_usec;
+                        rem_us = (us_into_min < target_us)
+                            ? (target_us - us_into_min)
+                            : (60000000LL - us_into_min + target_us);
+                    }
+                    if (rem_us > 0 && rem_us <= 15000LL) {
+                        esp_rom_delay_us((uint32_t)(rem_us + 500LL));
+                    } else if (rem_us > 15000LL) {
+                        vTaskDelay(1);
+                    }
+                }
+                continue;
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
@@ -453,6 +507,7 @@ void clock_engine_get_status(clock_status_t *out) {
     out->motor_enabled = cfg.motor_enabled;
     out->pulse_mode = cfg.pulse_mode;
     out->pulse_pwm_pct = cfg.pulse_pwm_pct;
+    out->unison_mode = cfg.unison_mode;
     out->next_polarity = (s_state.next_polarity >= 0) ? 1 : -1;
     out->total_pulses = s_state.total_pulses;
     out->last_pulse_epoch = s_state.last_pulse_epoch;

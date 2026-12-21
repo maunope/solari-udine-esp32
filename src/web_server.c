@@ -14,6 +14,9 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_ota_ops.h"
+#include "esp_app_format.h"
+#include "esp_partition.h"
 #include "cJSON.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -22,6 +25,7 @@
 
 static const char *TAG = "web_srv";
 static volatile int64_t s_last_http_us = 0;
+static volatile bool s_ota_in_progress = false;
 
 static void touch_http_activity(void) {
     s_last_http_us = esp_timer_get_time();
@@ -29,6 +33,10 @@ static void touch_http_activity(void) {
 
 int64_t web_server_get_last_activity_us(void) {
     return s_last_http_us;
+}
+
+bool web_server_is_ota_in_progress(void) {
+    return s_ota_in_progress;
 }
 
 static void reboot_task(void *arg) {
@@ -127,6 +135,14 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "version", APP_VERSION);
+#ifdef MOTOR_DRIVER_DRV8870
+    cJSON_AddStringToObject(root, "board_type", "v2-pcba");
+#else
+    cJSON_AddStringToObject(root, "board_type", "v1-oled");
+#endif
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    cJSON_AddStringToObject(root, "ota_slot", running ? running->label : "unknown");
+    cJSON_AddBoolToObject(root, "ota_ready", esp_ota_get_next_update_partition(NULL) != NULL);
     cJSON_AddStringToObject(root, "clock_name", cs.clock_name);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000LL));
     cJSON_AddBoolToObject(root, "oled_healthy", oled_is_healthy());
@@ -136,6 +152,7 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
     cJSON_AddStringToObject(wifi, "ssid", ws.ssid);
     cJSON_AddStringToObject(wifi, "ip", ws.ip_str);
     cJSON_AddNumberToObject(wifi, "rssi", ws.rssi);
+    cJSON_AddNumberToObject(wifi, "tx_power_dbm", (double)ws.tx_power_qdbm / 4.0);
 
     cJSON *clk = cJSON_AddObjectToObject(root, "clock");
     cJSON_AddStringToObject(clk, "state", run_state_to_str(cs.run_state));
@@ -152,6 +169,7 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(clk, "paused_next_day", cs.paused_till_next_day);
     cJSON_AddStringToObject(clk, "pulse_mode", cs.pulse_mode == PULSE_MODE_SINGLE ? "single" : "double");
     cJSON_AddNumberToObject(clk, "pulse_pwm_pct", cs.pulse_pwm_pct);
+    cJSON_AddBoolToObject(clk, "unison_mode", cs.unison_mode);
     cJSON_AddStringToObject(clk, "next_polarity", cs.next_polarity >= 0 ? "+" : "-");
     cJSON_AddNumberToObject(clk, "now_hour", cs.now_hour);
     cJSON_AddNumberToObject(clk, "now_minute", cs.now_minute);
@@ -192,6 +210,9 @@ static esp_err_t handle_api_config_get(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "min_pulse_interval_ms", cfg.min_pulse_interval_ms);
     cJSON_AddNumberToObject(root, "max_catchup_minutes", cfg.max_catchup_minutes);
     cJSON_AddNumberToObject(root, "pulse_pwm_pct", cfg.pulse_pwm_pct);
+    cJSON_AddNumberToObject(root, "pulse_offset_ms", cfg.pulse_offset_ms);
+    cJSON_AddBoolToObject(root, "unison_mode", cfg.unison_mode);
+    cJSON_AddNumberToObject(root, "wifi_tx_power_qdbm", cfg.wifi_tx_power_qdbm);
     cJSON_AddBoolToObject(root, "motor_enabled", cfg.motor_enabled);
     cJSON_AddBoolToObject(root, "dst_enabled", cfg.dst_enabled);
     cJSON_AddStringToObject(root, "timezone", cfg.timezone);
@@ -217,6 +238,7 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     bool tz_changed = false;
     bool clear_brownout = false;
     bool leds_changed = false;
+    bool tx_changed = false;
 
     cJSON *it = NULL;
     if ((it = cJSON_GetObjectItem(body, "clock_name")) && cJSON_IsString(it)) {
@@ -243,6 +265,26 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
         if (v < 25) v = 25;
         if (v > 100) v = 100;
         cfg.pulse_pwm_pct = (uint8_t)v;
+    }
+    if ((it = cJSON_GetObjectItem(body, "pulse_offset_ms")) && cJSON_IsNumber(it)) {
+        int v = it->valueint;
+        if (v < 0) v = 0;
+        if (v > 500) v = 500;
+        cfg.pulse_offset_ms = (uint16_t)v;
+    }
+    if ((it = cJSON_GetObjectItem(body, "unison_mode")) && cJSON_IsBool(it)) {
+        bool u = cJSON_IsTrue(it);
+        if (u != cfg.unison_mode) {
+            cfg.unison_mode = u;
+            ntp_changed = true;
+        }
+    }
+    if ((it = cJSON_GetObjectItem(body, "wifi_tx_power_qdbm")) && cJSON_IsNumber(it)) {
+        int v = it->valueint;
+        if (v < 0) v = 0;
+        if (v > 80) v = 80;
+        cfg.wifi_tx_power_qdbm = (uint8_t)v;
+        tx_changed = true;
     }
     if ((it = cJSON_GetObjectItem(body, "motor_enabled")) && cJSON_IsBool(it)) {
         cfg.motor_enabled = cJSON_IsTrue(it);
@@ -290,6 +332,7 @@ static esp_err_t handle_api_config_post(httpd_req_t *req) {
     if (err == ESP_OK) {
         if (clear_brownout) clock_engine_clear_brownout();
         if (leds_changed) motor_driver_set_leds_disabled(cfg.leds_disabled);
+        if (tx_changed) wifi_manager_apply_tx_power();
         if (tz_changed) clock_engine_apply_timezone(cfg.timezone);
         if (ntp_changed && !cfg.offline_mode) clock_engine_start_sntp();
     }
@@ -435,6 +478,180 @@ static esp_err_t handle_api_wifi_save(httpd_req_t *req) {
     return send_err;
 }
 
+static esp_err_t send_ota_error(httpd_req_t *req, const char *status, const char *msg) {
+    httpd_resp_set_status(req, status);
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", false);
+    cJSON_AddStringToObject(resp, "error", msg);
+    return send_json(req, resp);
+}
+
+static esp_err_t handle_api_ota(httpd_req_t *req) {
+    touch_http_activity();
+    if (s_ota_in_progress) {
+        return send_ota_error(req, "409 Conflict", "OTA update already in progress");
+    }
+
+    const esp_partition_t *update_part = esp_ota_get_next_update_partition(NULL);
+    if (!update_part) {
+        return send_ota_error(req, "500 Internal Server Error", "No OTA partition available (reflash via USB once)");
+    }
+
+    const size_t min_hdr = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t);
+    int total = req->content_len;
+    if (total <= (int)min_hdr || (uint32_t)total > update_part->size) {
+        return send_ota_error(req, "400 Bad Request", "Invalid firmware size");
+    }
+
+    uint8_t *buf = malloc(4096);
+    if (!buf) {
+        return send_ota_error(req, "500 Internal Server Error", "Out of memory");
+    }
+
+    s_ota_in_progress = true;
+    wifi_manager_set_high_perf(true);
+    esp_ota_handle_t ota_handle = 0;
+    bool ota_begun = false;
+    int received = 0;
+    int header_fill = 0;
+    char new_ver[32] = "";
+    const char *err_msg = NULL;
+
+    ESP_LOGI(TAG, "Starting OTA upload (%d bytes) -> partition '%s' @ 0x%lx",
+             total, update_part->label, (unsigned long)update_part->address);
+
+    if (oled_is_healthy()) {
+        oled_set_power(true);
+        oled_clear();
+        oled_draw_str(4, 8,  "OTA UPDATE", 1, true);
+        oled_draw_str(4, 22, "UPLOADING...", 1, true);
+        oled_flush();
+    }
+
+    int timeouts = 0;
+    while (received < total) {
+        int to_read = total - received;
+        if (!ota_begun) {
+            if (to_read > 4096 - header_fill) to_read = 4096 - header_fill;
+            int r = httpd_req_recv(req, (char *)(buf + header_fill), to_read);
+            if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+                if (++timeouts > 3) { err_msg = "Upload timed out"; break; }
+                continue;
+            }
+            if (r <= 0) { err_msg = "Connection closed during upload"; break; }
+            timeouts = 0;
+            header_fill += r;
+            received += r;
+            touch_http_activity();
+
+            if (header_fill < (int)min_hdr) {
+                continue;
+            }
+
+            // Validate ESP32 image magic + esp_app_desc_t + major board version (v1.x vs v2.x)
+            if (buf[0] != ESP_IMAGE_HEADER_MAGIC) {
+                err_msg = "Not a valid ESP32 firmware .bin (bad magic byte)";
+                break;
+            }
+            const esp_app_desc_t *inc = (const esp_app_desc_t *)(buf + sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t));
+            const esp_app_desc_t *cur = esp_app_get_description();
+            if (inc->magic_word != ESP_APP_DESC_MAGIC_WORD) {
+                err_msg = "Invalid ESP-IDF app header (select firmware.bin, not flash_image.bin)";
+                break;
+            }
+            if (cur && strcmp(inc->project_name, cur->project_name) != 0) {
+                err_msg = "Firmware project mismatch";
+                break;
+            }
+            if (cur && inc->version[0] != cur->version[0]) {
+                err_msg = (cur->version[0] == '2')
+                    ? "Wrong board binary: this is v2.x PCBA (upload esp32-c3-v2-pcba firmware.bin)"
+                    : "Wrong board binary: this is v1.x OLED (upload esp32-c3-oled firmware.bin)";
+                break;
+            }
+            strncpy(new_ver, inc->version, sizeof(new_ver) - 1);
+            new_ver[sizeof(new_ver) - 1] = '\0';
+
+            esp_err_t berr = esp_ota_begin(update_part, OTA_WITH_SEQUENTIAL_WRITES, &ota_handle);
+            if (berr != ESP_OK) {
+                ESP_LOGE(TAG, "esp_ota_begin failed: %s", esp_err_to_name(berr));
+                err_msg = "esp_ota_begin failed";
+                break;
+            }
+            ota_begun = true;
+
+            esp_err_t werr = esp_ota_write(ota_handle, buf, (size_t)header_fill);
+            if (werr != ESP_OK) {
+                ESP_LOGE(TAG, "esp_ota_write (hdr) failed: %s", esp_err_to_name(werr));
+                err_msg = "Flash write error";
+                break;
+            }
+        } else {
+            if (to_read > 4096) to_read = 4096;
+            int r = httpd_req_recv(req, (char *)buf, to_read);
+            if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+                if (++timeouts > 3) { err_msg = "Upload timed out"; break; }
+                continue;
+            }
+            if (r <= 0) { err_msg = "Connection closed during upload"; break; }
+            timeouts = 0;
+            received += r;
+            touch_http_activity();
+
+            esp_err_t werr = esp_ota_write(ota_handle, buf, (size_t)r);
+            if (werr != ESP_OK) {
+                ESP_LOGE(TAG, "esp_ota_write failed at %d: %s", received, esp_err_to_name(werr));
+                err_msg = "Flash write error";
+                break;
+            }
+            vTaskDelay(1);
+        }
+    }
+
+    free(buf);
+
+    if (err_msg) {
+        if (ota_begun) esp_ota_abort(ota_handle);
+        wifi_manager_set_high_perf(false);
+        s_ota_in_progress = false;
+        ESP_LOGE(TAG, "OTA failed: %s", err_msg);
+        return send_ota_error(req, "400 Bad Request", err_msg);
+    }
+
+    esp_err_t eerr = esp_ota_end(ota_handle);
+    if (eerr != ESP_OK) {
+        wifi_manager_set_high_perf(false);
+        s_ota_in_progress = false;
+        ESP_LOGE(TAG, "esp_ota_end failed: %s", esp_err_to_name(eerr));
+        return send_ota_error(req, "400 Bad Request", "Firmware image verification failed (corrupted .bin)");
+    }
+
+    esp_err_t serr = esp_ota_set_boot_partition(update_part);
+    if (serr != ESP_OK) {
+        wifi_manager_set_high_perf(false);
+        s_ota_in_progress = false;
+        ESP_LOGE(TAG, "esp_ota_set_boot_partition failed: %s", esp_err_to_name(serr));
+        return send_ota_error(req, "500 Internal Server Error", "Failed to activate OTA partition");
+    }
+
+    ESP_LOGI(TAG, "OTA complete! Booting v%s from '%s'...", new_ver, update_part->label);
+    if (oled_is_healthy()) {
+        oled_clear();
+        oled_draw_str(4, 8,  "OTA DONE!", 1, true);
+        oled_draw_str(4, 22, "REBOOTING...", 1, true);
+        oled_flush();
+    }
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", true);
+    cJSON_AddBoolToObject(resp, "rebooting", true);
+    cJSON_AddStringToObject(resp, "partition", update_part->label);
+    cJSON_AddStringToObject(resp, "version", new_ver);
+    esp_err_t send_err = send_json(req, resp);
+    schedule_reboot();
+    return send_err;
+}
+
 static esp_err_t handle_api_factory_reset(httpd_req_t *req) {
     nvs_config_factory_reset();
     flash_journal_erase_all();
@@ -449,8 +666,9 @@ static esp_err_t handle_api_factory_reset(httpd_req_t *req) {
 
 esp_err_t web_server_start(void) {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 18;
-    config.stack_size = 6144;
+    config.max_uri_handlers = 20;
+    config.stack_size = 8192;
+    config.recv_wait_timeout = 15;
     config.lru_purge_enable = true;
 
     httpd_handle_t server = NULL;
@@ -471,6 +689,7 @@ esp_err_t web_server_start(void) {
         { .uri = "/api/clock/align",     .method = HTTP_POST, .handler = handle_api_clock_align },
         { .uri = "/api/wifi/scan",       .method = HTTP_GET,  .handler = handle_api_wifi_scan },
         { .uri = "/api/wifi/save",       .method = HTTP_POST, .handler = handle_api_wifi_save },
+        { .uri = "/api/ota",             .method = HTTP_POST, .handler = handle_api_ota },
         { .uri = "/api/factory-reset",   .method = HTTP_POST, .handler = handle_api_factory_reset },
         // Captive portal probe endpoints (Android / iOS / Windows)
         { .uri = "/generate_204",        .method = HTTP_GET,  .handler = handle_captive_redirect },

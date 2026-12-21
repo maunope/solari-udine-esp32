@@ -65,6 +65,9 @@
 #define DEFAULT_MIN_INTERVAL_MS     3000
 #define DEFAULT_MAX_CATCHUP_MIN     120
 #define DEFAULT_PULSE_PWM_PCT       100  // 100 = full DC; 25..99 = 25 kHz slow-decay PWM (50% @ 12V = ~6V)
+#define DEFAULT_PULSE_OFFSET_MS     0    // 0..500 ms fine delay after :00.000 for multi-clock unison
+#define DEFAULT_UNISON_MODE         false
+#define DEFAULT_WIFI_TX_POWER_QDBM  0    // 0 = Auto (34 = 8.5 dBm on v1.5, 80 = 20 dBm on v2.5/v2.6)
 #define DEFAULT_OLED_BRIGHTNESS     220
 #define DEFAULT_OLED_TIMEOUT_SEC    0    // 0 = always on
 #define DEFAULT_SLEEP_TIMEOUT_SEC   120  // Light sleep / offline AP off after 2 min idle (0 = disabled)
