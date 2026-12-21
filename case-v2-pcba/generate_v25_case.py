@@ -158,17 +158,20 @@ def parse_kicad_anchors(path):
         if pads:
             tht_pads[ref] = pads
 
-    # Sanity-check critical anchors against v2.5 revision
+    # Sanity-check critical anchors against v2.5 / v2.6 revision
     expected = {
         "H1": (3.5, 3.5), "H2": (60.5, 3.5), "H3": (3.5, 33.5), "H4": (60.5, 33.5),
         "SW1": (25.7, 31.6), "SW2": (41.3, 31.6), "SW3": (53.0, 32.8),
         "LED1": (31.8, 32.0), "LED2": (35.2, 32.0),
-        "J1": (3.6, 25.8), "J2": (60.2, 26.2), "J3": (32.2, 3.8),
+        "J1": (3.6, 25.8), "J3": (32.2, 3.8),
     }
     for k, (ex, ey) in expected.items():
         assert k in anchors, f"Missing {k} in {path}"
         ax, ay, _ = anchors[k]
         assert abs(ax - ex) < 0.02 and abs(ay - ey) < 0.02, f"{k} mismatch: {(ax,ay)} vs {(ex,ey)}"
+    assert "J2" in anchors, f"Missing J2 in {path}"
+    j2x, j2y, _ = anchors["J2"]
+    assert (abs(j2x - 60.3) < 0.05 and abs(j2y - 27.5) < 0.05) or (abs(j2x - 60.2) < 0.05 and abs(j2y - 26.2) < 0.05), f"Unexpected J2 anchor: {(j2x, j2y)}"
     return anchors, tht_pads
 
 
@@ -270,6 +273,7 @@ FONT5X7 = {
     'V': ["10001","10001","10001","10001","01010","01010","00100"],
     '2': ["01110","10001","00001","00110","01000","10000","11111"],
     '5': ["11111","10000","11110","00001","00001","10001","01110"],
+    '6': ["01110","10000","11110","10001","10001","10001","01110"],
     '.': ["00000","00000","00000","00000","00000","01100","01100"],
     '<': ["00010","00100","01000","10000","01000","00100","00010"],
     '>': ["01000","00100","00010","00001","00010","00100","01000"],
@@ -362,11 +366,11 @@ def build_all(anchors, tht_pads):
     z_usb = PCB_Z_TOP + 1.63  # HRO TYPE-C-31-M-12 height 3.26mm -> center 1.63mm
     base_cuts.append(rslot_x(-1.0, WALL + 1.0, y_usb, z_usb, 13.4, 7.4, 2.6, segs=12))
 
-    # Right wall cutout: J2 KF350-3.5-2P coil wire entry (10.0 x 8.0 mm rounded rect)
+    # Right wall cutout: J2 coil wire entry (11.6 x 9.05 mm rounded rect — fits both v2.6 KF301-5.0-2P & v2.5 KF350-3.5-2P)
     _, y_j2 = k2a(BOARD_W, j2_yk)
     z_j2_bot = PCB_Z_TOP + 0.15
-    z_j2_top = PCB_Z_TOP + 8.15
-    base_cuts.append(rslot_x(OUT_W - WALL - 1.0, OUT_W + 1.0, y_j2, 0.5 * (z_j2_bot + z_j2_top), 10.0, z_j2_top - z_j2_bot, 1.8, segs=10))
+    z_j2_top = PCB_Z_TOP + 9.20
+    base_cuts.append(rslot_x(OUT_W - WALL - 1.0, OUT_W + 1.0, y_j2, 0.5 * (z_j2_bot + z_j2_top), 11.6, z_j2_top - z_j2_bot, 1.8, segs=10))
 
     # 4x internal snap-fit catch grooves on front (Y=WALL) & back (Y=OUT_D-WALL) inner walls
     gz = BASE_H - SNAP_Z_DROP
@@ -405,8 +409,8 @@ def build_all(anchors, tht_pads):
     lip_outer = rbox(lx0, ly0, lx1, ly1, LID_Z_BOT - LIP_H, LID_Z_BOT + 0.2, lip_r_out, segs=14)
     lip_inner = rbox(lx0 + LIP_T, ly0 + LIP_T, lx1 - LIP_T, ly1 - LIP_T, LID_Z_BOT - LIP_H - 0.5, LID_Z_BOT + 0.5, lip_r_in, segs=12)
     lip = lip_outer - lip_inner
-    # Interrupt right-wall lip across yk ∈ [6.8, 29.8] to clear C8 (yk=8..15.8) and J2 (yk=20.5..28.4)
-    lip = lip - box_k(61.5, 6.8, LID_Z_BOT - LIP_H - 0.5, 65.5, 29.8, LID_Z_BOT + 0.1)
+    # Interrupt right-wall lip across yk ∈ [6.8, 30.8] to clear C8 (yk=8..15.8) and J2 (v2.6 KF301 yk=19.3..30.0 & v2.5 KF350)
+    lip = lip - box_k(61.5, 6.8, LID_Z_BOT - LIP_H - 0.5, 65.5, 30.8, LID_Z_BOT + 0.1)
 
     lid_adds = [lid_plate, lip]
 
@@ -450,6 +454,10 @@ def build_all(anchors, tht_pads):
     j3_pkt_z = LID_Z_BOT + 0.70  # leaves 1.10mm solid roof
     j3_pkt = (29.80, 1.80, 42.20, 5.30)
     lid_cuts.append(box_k(j3_pkt[0], j3_pkt[1], LID_Z_BOT - 0.2, j3_pkt[2], j3_pkt[3], j3_pkt_z))
+
+    # Shallow ceiling relief pocket over J2 KF301-5.0-2P (10.0mm tall -> clears up to 10.95mm incl. backed-out screws)
+    j2_pkt_z = LID_Z_BOT + 0.55  # leaves 1.25mm solid roof (0.85mm under COIL engraving)
+    lid_cuts.append(box_k(55.80, 19.00, LID_Z_BOT - 0.2, 64.00, 30.40, j2_pkt_z))
 
     # LED1 & LED2 round peepholes (Ø1.8mm) with internal light-baffle tubes (Ø2.8mm OD, 4.0mm drop)
     for lxk, lyk in (led1_k, led2_k):
@@ -529,7 +537,7 @@ def build_all(anchors, tht_pads):
     # Crisp 0.40mm deep engraved top labels (build-plate face, >=0.45mm stroke for 0.4mm nozzle)
     engr_rects = []
     engr_rects.extend(text_rects_kicad("SOLARI", 13.0, 11.8, pix=0.45))
-    engr_rects.extend(text_rects_kicad("V2.5", 13.0, 16.8, pix=0.45))
+    engr_rects.extend(text_rects_kicad("V2.6", 13.0, 16.8, pix=0.45))
     engr_rects.extend(text_rects_kicad("USB", 10.6, j1_k[1], pix=0.45))
     engr_rects.extend(text_rects_kicad("COIL", 56.8, j2_yk, pix=0.45))
     engr_rects.extend(text_rects_kicad("QR", sw1_k[0], 25.8, pix=0.46))
@@ -550,6 +558,7 @@ def build_all(anchors, tht_pads):
         "U1_WROOM02": box_k(7.80, 0.10, PCB_Z_TOP, 25.80, 20.10, PCB_Z_TOP + 3.20),
         "J1_USBC":    box_k(-0.30, 21.10, PCB_Z_TOP, 7.25, 30.50, PCB_Z_TOP + 3.26),
         "J1_PLUG":    rslot_x(-8.0, 0.0, y_usb, z_usb, 12.6, 6.8, 2.2, segs=10),
+        "J2_KF301":   box_k(56.20, 19.29, PCB_Z_TOP, 64.00, 30.00, PCB_Z_TOP + 10.00),
         "J2_KF350":   box_k(56.68, 20.48, PCB_Z_TOP, 63.92, 28.42, PCB_Z_TOP + 8.80),
         "J3_PINS":    box_k(30.90, 2.50, PCB_Z_TOP, 41.10, 5.10, PCB_Z_TOP + 9.60),  # 8.54mm pin + ~1mm solder
         "OLED_PCB":   box_k(j3_xk - OLED_PCB_W / 2, OLED_YK_TOP, OLED_PCB_Z_BOT,
@@ -637,7 +646,7 @@ def verify_manifold_and_collisions(base, lid, pcb, comps, lid_print):
             print(f"  COLLISION! {label:24s}: {vol:.4f} mm3")
             bad.append((label, vol))
     if not bad:
-        print("  ALL 35 INTERFERENCE CHECKS PASSED (0.000 mm3 overlap!)")
+        print(f"  ALL {len(checks)} INTERFERENCE CHECKS PASSED (0.000 mm3 overlap!)")
     else:
         raise AssertionError(f"Found {len(bad)} collisions: {bad}")
 
@@ -677,7 +686,7 @@ def render_top_overlay(path, meta):
     rect_k(lx0, ly1 - LIP_T, lx1, ly1, fill=(90, 210, 230, 65), outline=(90, 210, 230, 180), width=1)
     rect_k(lx0, ly0, lx0 + LIP_T, ly1, fill=(90, 210, 230, 65), outline=(90, 210, 230, 180), width=1)
     rect_k(lx1 - LIP_T, ly0, lx1, 6.8, fill=(90, 210, 230, 65), outline=(90, 210, 230, 180), width=1)
-    rect_k(lx1 - LIP_T, 29.8, lx1, ly1, fill=(90, 210, 230, 65), outline=(90, 210, 230, 180), width=1)
+    rect_k(lx1 - LIP_T, 30.8, lx1, ly1, fill=(90, 210, 230, 65), outline=(90, 210, 230, 180), width=1)
 
     # PCB outline
     p0, p1 = pk(0, 0), pk(BOARD_W, BOARD_H)
@@ -687,7 +696,7 @@ def render_top_overlay(path, meta):
     # Major PCB components
     rect_k(7.80, 0.10, 25.80, 20.10, fill=(130, 138, 150, 110), outline=(190, 200, 215, 200))
     rect_k(-0.30, 21.10, 7.25, 30.50, fill=(180, 190, 205, 140), outline=(240, 245, 255, 230))
-    rect_k(56.68, 20.48, 63.92, 28.42, fill=(45, 145, 75, 160), outline=(120, 235, 150, 240))
+    rect_k(56.20, 19.29, 64.00, 30.00, fill=(45, 110, 195, 160), outline=(120, 190, 255, 240))
     rect_k(45.70, 5.00, 51.90, 11.20, fill=(95, 95, 105, 170), outline=(190, 190, 205, 220))
     rect_k(55.99, 7.99, 62.81, 15.84, fill=(160, 165, 175, 150), outline=(225, 230, 240, 230))
     rect_k(49.55, 31.68, 56.45, 36.03, fill=(150, 120, 60, 150), outline=(235, 195, 110, 230))
@@ -696,7 +705,7 @@ def render_top_overlay(path, meta):
     j1y = meta["j1_k"][1]
     rect_k(-OX, j1y - 6.7, -PCB_CLR, j1y + 6.7, fill=(255, 190, 60, 110), outline=(255, 210, 90, 255), width=2)
     j2y = meta["j2_yk"]
-    rect_k(BOARD_W + PCB_CLR, j2y - 5.0, BOARD_W + OX, j2y + 5.0, fill=(90, 240, 130, 110), outline=(120, 255, 160, 255), width=2)
+    rect_k(BOARD_W + PCB_CLR, j2y - 5.8, BOARD_W + OX, j2y + 5.8, fill=(90, 240, 130, 110), outline=(120, 255, 160, 255), width=2)
 
     # OLED PCB, glass, polarizer, active area
     j3x = meta["j3_xk"]
@@ -768,11 +777,11 @@ def render_top_overlay(path, meta):
             d.rectangle([px0, py0 - 5, px0 + SNAP_W * S, py0 + 5], fill=(90, 255, 220, 220))
 
     # Title & legend (ASCII-safe for PIL default bitmap font)
-    d.text((PAD, 24), f"Solari AutoPilot v2.5 Case - Top-Down 1:1 Overlay ({OUT_W:.1f} x {OUT_D:.1f} x {LID_Z_TOP:.2f} mm)", fill=(245, 248, 255))
+    d.text((PAD, 24), f"Solari AutoPilot v2.6 Case - Top-Down 1:1 Overlay ({OUT_W:.1f} x {OUT_D:.1f} x {LID_Z_TOP:.2f} mm)", fill=(245, 248, 255))
     d.text((PAD, 48), "WHITE: OLED window (24.0x13.9) | BLUE: OLED PCB (27.0x27.6, yk=2.42..30.02) | YELLOW/CYAN: Active Area (21.74x10.86)", fill=(185, 205, 230))
     d.text((PAD, 70), "RED DOT: SW1/SW2 D=2.0mm actuator | CYAN BOX: Plunger shaft (yk=31.2..33.6, +1.18mm clear) | LIME BOX: Offset foot (yk=30.2..33.0)", fill=(185, 230, 195))
-    d.text((PAD, 92), "ORANGE: 0.8mm flexure arm (L=10mm) | TEAL: Snap-fit lip (notched right over C8/J2) | PINK: OLED collar & LED baffles", fill=(235, 200, 175))
-    d.text((PAD, H - 70), "LEFT: USB-C pill (13.4x7.4mm) | RIGHT: J2 COIL (10.0x8.0mm) | SW3 (12V/24V) sealed inside | ZERO 3D collisions verified", fill=(205, 215, 225))
+    d.text((PAD, 92), "ORANGE: 0.8mm flexure arm (L=12mm) | TEAL: Snap-fit lip (notched right over C8/J2) | PINK: OLED collar & LED baffles", fill=(235, 200, 175))
+    d.text((PAD, H - 70), "LEFT: USB-C pill (13.4x7.4mm) | RIGHT: J2 COIL (11.6x9.05mm, fits v2.6 KF301 & v2.5 KF350) | SW3 sealed inside | ZERO 3D collisions", fill=(205, 215, 225))
     img.save(path)
 
 

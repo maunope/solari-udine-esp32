@@ -1,5 +1,5 @@
 // ============================================================================
-// Solari Udine AutoPilot v2.5 PCBA (64.0 x 37.0 mm) - Parametric Enclosure
+// Solari Udine AutoPilot v2.5 / v2.6 PCBA (64.0 x 37.0 mm) - Parametric Enclosure
 // Matches generate_v25_case.py (exact coordinates from solari-v2-pcba.kicad_pcb)
 // For low-soldered 0.96" 128x64 I2C OLED (27.0 x 27.6 mm PCB)
 //
@@ -88,7 +88,7 @@ sw2_k   = [41.3, 31.6];
 led1_k  = [31.8, 32.0];
 led2_k  = [35.2, 32.0];
 j1_yk   = 25.80;
-j2_yk   = 24.45;
+j2_yk   = 25.00;
 j3_xk   = 36.01;
 snap_xs = [16.50, out_w - 16.50];
 
@@ -152,8 +152,8 @@ module case_base() {
             rbox(wall, wall, out_w - wall, out_d - wall, floor_t, base_h + 1, r_in);
             // Left: USB-C plug opening
             rslot_x(-1, wall + 1, ky(j1_yk), pcb_z_top + 1.63, 13.4, 7.4, 2.6);
-            // Right: J2 coil wire entry
-            rslot_x(out_w - wall - 1, out_w + 1, ky(j2_yk), pcb_z_top + 4.15, 10.0, 8.0, 1.8);
+            // Right: J2 coil wire entry (fits v2.6 KF301-5.0-2P & v2.5 KF350-3.5-2P)
+            rslot_x(out_w - wall - 1, out_w + 1, ky(j2_yk), pcb_z_top + 4.675, 11.6, 9.05, 1.8);
             // 4x snap-fit catch grooves
             for (sx = snap_xs) {
                 snap_prism_x(sx, wall, gz, base_groove_w, base_groove_d, base_groove_h, -1);
@@ -209,7 +209,7 @@ module case_lid() {
             difference() {
                 rbox(lx0, ly0, lx1, ly1, lid_z_bot - lip_h, lid_z_bot + 0.2, lr_o);
                 rbox(lx0 + lip_t, ly0 + lip_t, lx1 - lip_t, ly1 - lip_t, lid_z_bot - lip_h - 0.5, lid_z_bot + 0.5, lr_i);
-                box_k(61.5, 6.8, lid_z_bot - lip_h - 0.5, 65.5, 29.8, lid_z_bot + 0.1);
+                box_k(61.5, 6.8, lid_z_bot - lip_h - 0.5, 65.5, 30.8, lid_z_bot + 0.1);
             }
             for (sx = snap_xs) {
                 snap_prism_x(sx, ly0, gz, snap_w, snap_protrude, snap_h, -1);
@@ -259,6 +259,8 @@ module case_lid() {
         }
         // J3 pin tip relief pocket
         box_k(29.8, 1.8, lid_z_bot - 0.2, 42.2, 5.3, lid_z_bot + 0.70);
+        // J2 KF301-5.0-2P ceiling relief pocket
+        box_k(55.8, 19.0, lid_z_bot - 0.2, 64.0, 30.4, lid_z_bot + 0.55);
         // LED peepholes
         for (p = [led1_k, led2_k]) {
             translate([ox + p[0], ky(p[1]), lid_z_bot - 4.5])
@@ -283,7 +285,7 @@ module case_lid() {
         // Back seam pry notch
         snap_prism_x(out_w / 2, out_d, lid_z_bot, 7.0, 0.90, 1.40, -1);
         // Engraved labels
-        for (lbl = [["SOLARI", 13.0, 11.8, 3.0], ["V2.5", 13.0, 16.8, 2.8],
+        for (lbl = [["SOLARI", 13.0, 11.8, 3.0], ["V2.6", 13.0, 16.8, 2.8],
                     ["USB", 10.6, j1_yk, 2.8], ["COIL", 56.8, j2_yk, 2.8],
                     ["QR", sw1_k[0], 25.8, 2.9], ["RST", sw2_k[0], 25.8, 2.9]]) {
             translate([ox + lbl[1], ky(lbl[2]), lid_z_top - 0.40])

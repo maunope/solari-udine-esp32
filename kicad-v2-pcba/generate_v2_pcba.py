@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Solari Udine AutoPilot v2.4 — Production Full-SMT JLCPCB PCBA (76.0 x 44.0 mm)
+Solari Udine AutoPilot v2.6 — Production Full-SMT JLCPCB PCBA (64.0 x 37.0 mm)
 ==============================================================================
 Features:
   - Native USB-C 5V + USB-Serial/JTAG firmware flashing (CC1/CC2 5.1k, D+/D- -> IO19/IO18,
@@ -11,6 +11,8 @@ Features:
   - 2-Way 12V / 24V Slide Switch (SW3, MSK-12C02 C431540) on MT3608 feedback divider:
       * 12V pos (open, fail-safe): R5=39k, R6a+R6b=2k -> Vout = 12.30V
       * 24V pos (closed to GND):   R5=39k, R6a=1k     -> Vout = 24.00V exact
+  - Full-size 5.0mm pitch classic screw terminal block (J2, KEFA KF301-5.0-2P C474881,
+    14-22 AWG, 1.4mm drill fits both 5.00mm and 5.08mm blocks).
   - Studio-clean silkscreen: passive designators on F.Fab (zero overlapping text on pads!).
   - 0 shorts, 0 hole collisions, 0 crossings, 0 antenna keepout violations.
 """
@@ -209,10 +211,6 @@ COMPONENTS = [
     ("J4", "EXP_1x7_DNP", "PinHeader_1x07_P2.54mm_Vertical.kicad_mod", 14.5, 22.8, 90, "DNP", 0, False, {
         "1": "+5V", "2": "+3V3", "3": "GND", "4": "ESP_IO0", "5": "ESP_IO1", "6": "ESP_IO20", "7": "ESP_IO10"
     }),
-    # 1x2 2.54mm unpopulated aux boost rail header (DNP: 12V/24V pre-H-bridge + GND)
-    ("J5", "PWR_AUX_1x2_DNP", "PinHeader_1x02_P2.54mm_Vertical.kicad_mod", 58.0, 18.0, 90, "DNP", 0, False, {
-        "1": "+24V", "2": "GND"
-    }),
 
     # --- UI: Flat-mount I2C OLED header J3 (clears both 0.49" 64x32 and 0.42" 72x40 flush to spacer) ---
     ("J3", "OLED_I2C_042", "PinHeader_1x04_P2.54mm_Vertical.kicad_mod", 32.2, 3.8, 90, "C124378", 0, False, {
@@ -249,9 +247,9 @@ COMPONENTS = [
         "2": "BOOST_FB_MID", "3": "GND"
     }),
 
-    # --- RIGHT EDGE: C8 (Lelon VES101M1VTR-0607, Economic PCBA!) & J2 (outward right!) ---
+    # --- RIGHT EDGE: C8 (Lelon VES101M1VTR-0607, Economic PCBA!) & J2 (KF301-5.0-2P outward right!) ---
     ("C8", "100uF 35V", "CP_Elec_6.3x7.7.kicad_mod", 59.4, 11.4, 90, "C134792", 0, True, {"1": "+24V", "2": "GND"}),
-    ("J2", "KF350-3.5-2P", "TerminalBlock_4Ucon_1x02_P3.50mm_Horizontal.kicad_mod", 60.2, 26.2, 90, "C474892", 0, False, {
+    ("J2", "KF301-5.0-2P", "TerminalBlock_KEFA_KF301-5.0-2P_1x02_P5.00mm_Horizontal.kicad_mod", 60.3, 27.5, 90, "C474881", 0, False, {
         "1": "COIL_A", "2": "COIL_B"
     }),
 ]
@@ -371,8 +369,8 @@ def write_kicad_pcb():
         '  (general (thickness 1.6) (legacy_teardrops no))',
         '  (paper "A4")',
         '  (title_block',
-        '    (title "Solari Udine AutoPilot v2.5 — Full-SMT 12V/24V PCBA")',
-        '    (rev "2.5")',
+        '    (title "Solari Udine AutoPilot v2.6 — Full-SMT 12V/24V PCBA")',
+        '    (rev "2.6")',
         '    (company "Solari Udine AutoPilot")',
         '    (comment 1 "64x37mm | WROOM-02 Economic PCBA | Flush 0.42/0.49 OLED | TS-1187A Buttons")',
         '  )',
@@ -416,7 +414,7 @@ def write_kicad_pcb():
         f'  (gr_rect (start {OLED_X0} {OLED_Y0}) (end {OLED_X0+OLED_W} {OLED_Y0+OLED_H}) (stroke (width 0.15) (type dash)) (fill none) (layer "F.Fab") (uuid "{uid()}"))',
         f'  (gr_rect (start {OLED042_X0} {OLED042_Y0}) (end {OLED042_X0+OLED042_W} {OLED042_Y0+OLED042_H}) (stroke (width 0.12) (type dot)) (fill none) (layer "F.Fab") (uuid "{uid()}"))',
         # Studio-clean Silkscreen (ONLY human-readable functional labels, ALL placed in open green space, ZERO pad overlap!)
-        f'  (gr_text "SOLARI UDINE v2.5" (at 36.5 26.4 0) (layer "B.SilkS") (effects (font (size 1.05 1.05) (thickness 0.18)) (justify mirror)) (uuid "{uid()}"))',
+        f'  (gr_text "SOLARI UDINE v2.6" (at 36.5 26.4 0) (layer "B.SilkS") (effects (font (size 1.05 1.05) (thickness 0.18)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "2026" (at 36.5 28.8 0) (layer "B.SilkS") (effects (font (size 1.1 1.1) (thickness 0.20)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "github.com/maunope/solari-udine-esp32" (at 36.5 31.2 0) (layer "B.SilkS") (effects (font (size 0.72 0.72) (thickness 0.13)) (justify mirror)) (uuid "{uid()}"))',
         f'  (gr_text "5V" (at 14.50 24.75 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
@@ -426,17 +424,15 @@ def write_kicad_pcb():
         f'  (gr_text "1" (at 24.66 24.75 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
         f'  (gr_text "20" (at 27.20 24.75 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
         f'  (gr_text "10" (at 29.74 24.75 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
-        f'  (gr_text "V+" (at 58.0 19.8 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
-        f'  (gr_text "G" (at 60.54 19.8 0) (layer "F.SilkS") (effects (font (size 0.60 0.60) (thickness 0.12))) (uuid "{uid()}"))',
         f'  (gr_text "USB" (at 3.4 19.6 0) (layer "F.SilkS") (effects (font (size 0.85 0.85) (thickness 0.15))) (uuid "{uid()}"))',
-        f'  (gr_text "COIL" (at 59.2 29.2 0) (layer "F.SilkS") (effects (font (size 0.78 0.78) (thickness 0.14))) (uuid "{uid()}"))',
+        f'  (gr_text "COIL" (at 59.8 18.0 0) (layer "F.SilkS") (effects (font (size 0.80 0.80) (thickness 0.14))) (uuid "{uid()}"))',
         f'  (gr_text "G 3V SCL SDA" (at 36.0 1.45 0) (layer "F.SilkS") (effects (font (size 0.78 0.78) (thickness 0.14))) (uuid "{uid()}"))',
         f'  (gr_text "QR" (at 25.7 35.6 0) (layer "F.SilkS") (effects (font (size 0.85 0.85) (thickness 0.15))) (uuid "{uid()}"))',
         f'  (gr_text "RUN" (at 31.8 34.7 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13))) (uuid "{uid()}"))',
         f'  (gr_text "TX" (at 35.2 34.7 0) (layer "F.SilkS") (effects (font (size 0.68 0.68) (thickness 0.13))) (uuid "{uid()}"))',
         f'  (gr_text "RST" (at 41.3 35.6 0) (layer "F.SilkS") (effects (font (size 0.85 0.85) (thickness 0.15))) (uuid "{uid()}"))',
-        f'  (gr_text "12V" (at 50.2 29.6 0) (layer "F.SilkS") (effects (font (size 0.75 0.75) (thickness 0.14))) (uuid "{uid()}"))',
-        f'  (gr_text "24V" (at 55.8 29.6 0) (layer "F.SilkS") (effects (font (size 0.75 0.75) (thickness 0.14))) (uuid "{uid()}"))',
+        f'  (gr_text "12V" (at 49.8 29.6 0) (layer "F.SilkS") (effects (font (size 0.75 0.75) (thickness 0.14))) (uuid "{uid()}"))',
+        f'  (gr_text "24V" (at 54.6 29.6 0) (layer "F.SilkS") (effects (font (size 0.75 0.75) (thickness 0.14))) (uuid "{uid()}"))',
     ])
 
     # Back silkscreen QR code (https://github.com/maunope/solari-udine-esp32), horizontally mirrored
@@ -632,7 +628,6 @@ def write_kicad_pcb():
     d1_k = pt("D1", "1")
     route([d1_k, (56.2, d1_k[1]), (56.2, pt("C8", "1")[1]), pt("C8", "1")], 0.75, "F.Cu", "+24V")
     route([(56.2, pt("C8", "1")[1]), (56.2, 16.2), (pt("C3", "1")[0], 16.2), pt("C3", "1")], 0.7, "F.Cu", "+24V")
-    route([pt("C8", "1"), (pt("J5", "1")[0], pt("C8", "1")[1]), pt("J5", "1")], 0.6, "F.Cu", "+24V")
     route([pt("C3", "1"), (pt("R5", "1")[0], pt("C3", "1")[1]), pt("R5", "1")], 0.28, "F.Cu", "+24V")
     v_24_top, v_24_bot = (51.6, 19.9), (51.6, 26.8)
     route([pt("C3", "1"), (51.6, 19.2), v_24_top], 0.7, "F.Cu", "+24V")
@@ -644,7 +639,7 @@ def write_kicad_pcb():
 
     # --- 6. DRV8870 H-Bridge Control, ISEN & Coil Outputs ---
     seg(pt("U4", "7"), pt("R8", "1"), 0.55, "F.Cu", "DRV_ISEN")
-    route([pt("U4", "6"), (54.0, pt("U4", "6")[1]), (54.0, pt("J2", "1")[1]), pt("J2", "1")], 0.75, "F.Cu", "COIL_A")
+    route([pt("U4", "6"), (54.6, pt("U4", "6")[1]), (54.6, pt("J2", "1")[1]), pt("J2", "1")], 0.75, "F.Cu", "COIL_A")
     route([pt("U4", "8"), (57.2, pt("U4", "8")[1]), (57.2, pt("J2", "2")[1]), pt("J2", "2")], 0.75, "F.Cu", "COIL_B")
     # MOTOR_IN1 (U1 pin 15 = IO3)
     v_in1_a, v_in1_b = (32.4, pt("U4", "3")[1]), (44.95, pt("U4", "3")[1])
@@ -807,7 +802,7 @@ def write_jlcpcb_bom_and_cpl():
         "U4": (0.0, 0.0, 270),
         "C8": (0.0, 0.0, 180),
         "J3": (3.81, 0.0, 270),
-        "J2": (0.0, 1.75, 0),       # KF350-3.5-2P (C474892): Rotation=90 faces wire entry OUTWARD RIGHT in JLCPCB 3D!
+        "J2": (0.0, 2.50, 0),       # KF301-5.0-2P (C474881): Mid Y = -25.000mm, Rotation=90 faces wire entry OUTWARD RIGHT in JLCPCB 3D!
         "SW3": (0.0, 0.0, 0),
     }
 
@@ -831,12 +826,12 @@ def write_kicad_sch():
   (uuid "{uid()}")
   (paper "A4")
   (title_block
-    (title "Solari Udine AutoPilot v2.4 — Full-SMT 12V/24V PCBA")
-    (rev "2.4")
+    (title "Solari Udine AutoPilot v2.6 — Full-SMT 12V/24V PCBA")
+    (rev "2.6")
     (company "Solari Udine AutoPilot")
-    (comment 1 "76x44mm | USB-C Flash + RUN/TX LEDs + 12V/24V Switch + 0.96 OLED | Studio Silkscreen")
+    (comment 1 "64x37mm | USB-C Flash + RUN/TX LEDs + 12V/24V Switch + 0.96 OLED + KF301 5.0mm Terminal")
   )
-  (text "SOLARI UDINE AUTOPILOT v2.4 (76x44 mm, FULL-SMT PCBA)\\n\\n- USB-C Flashing: CC1/CC2 5.1k, D+/D- -> IO19/IO18, IO2+IO8 10k pull-ups, IO9 BOOT + EN RST\\n- LEDs: LED1 White (RUN, GPIO8), LED2 Red (TX/Flash, GPIO21/U0TXD)\\n- 12V/24V Switch (SW3 MSK-12C02): 12V open=12.30V fail-safe, 24V closed=24.00V exact"
+  (text "SOLARI UDINE AUTOPILOT v2.6 (64x37 mm, FULL-SMT PCBA)\\n\\n- USB-C Flashing: CC1/CC2 5.1k, D+/D- -> IO19/IO18, IO2+IO8 10k pull-ups, IO9 BOOT + EN RST\\n- LEDs: LED1 White (RUN, GPIO8), LED2 Red (TX/Flash, GPIO21/U0TXD)\\n- 12V/24V Switch (SW3 MSK-12C02): 12V open=12.30V fail-safe, 24V closed=24.00V exact\\n- Coil Terminal (J2 KEFA KF301-5.0-2P C474881): 5.0mm pitch classic screw block (14-22 AWG)"
     (exclude_from_sim no) (at 25 25 0)
     (effects (font (size 2.0 2.0)) (justify left top))
     (uuid "{uid()}")

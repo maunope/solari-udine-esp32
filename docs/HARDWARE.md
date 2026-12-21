@@ -59,10 +59,10 @@ The [`kicad/`](../kicad/) directory contains:
 - `solari_custom.pretty/ESP32_C3_042_OLED.kicad_mod` — 2x8 pin THT footprint (2.54 mm pitch, 17.78 mm / 700 mil row spacing, 20.0 x 25.0 mm outline; Left: `5V, GD, 3V, RX, TX, 2, 1, 0`; Right: `10..3`).
 - `solari_custom.pretty/MT3608_USB_30x17.kicad_mod` — 30.0 x 17.0 mm footprint with exact `14.5 x 25.3 mm` `IN+`/`IN-`/`OUT+`/`OUT-` pad spacing (1.2 mm drill).
 
-## v2.5 Power Ratings & Short-Circuit Behavior
+## v2.5 / v2.6 Power Ratings & Short-Circuit Behavior
 
 ### Datasheet Output Current Limits & USB-C Supply Sizing
-The v2.5 PCBA (`64 x 37 mm`, `ESP32-C3-WROOM-02-N4`, `MT3608` boost, `SWPA6045S220MT` `22 uH` `Isat = 2.2 A` / `Irms = 1.8 A`, `SS34`, `C8 = 100 uF 35V`, `DRV8870DDAR`) has the following practical coil ratings (accounting for `L1` current limits and AeroSemi `MT3608` efficiency curves):
+The v2.5 / v2.6 PCBA (`64 x 37 mm`, `ESP32-C3-WROOM-02-N4`, `MT3608` boost, `SWPA6045S220MT` `22 uH` `Isat = 2.2 A` / `Irms = 1.8 A`, `SS34`, `C8 = 100 uF 35V`, `DRV8870DDAR`) has the following practical coil ratings (`v2.6` upgrades `J2` from `KF350-3.5-2P` to a full-size `5.0 mm` `KF301-5.0-2P` `C474881` screw terminal and removes unused `J5`, leaving the power/RF/driver circuit identical):
 
 | Mode (`SW3` / Web UI PWM) | Effective Voltage | Nominal Coil Current (Min `R`) | Peak Coil Current (Min `R`) | Recommended `5V` USB-C Supply |
 |---|---|---|---|---|
@@ -78,8 +78,8 @@ The v2.5 PCBA (`64 x 37 mm`, `ESP32-C3-WROOM-02-N4`, `MT3608` boost, `SWPA6045S2
 - **Partial short / too-low load resistance (e.g., `10-20 Ohm`):** By default `R8 = 0 Ohm` (`ISEN` tied straight to `GND`), so `DRV8870` PWM current regulation is disabled. If the fault current stays below `I_OCP`, the `MT3608` boost cannot sustain the load from `5V` USB and the boosted rail collapses until UVLO; on a current-limited host USB port (e.g., a laptop), this can also sag the `5V` rail, reboot the ESP32-C3, or trip the host port protection.
 - **No firmware fault detection:** The `DRV8870` has no `nFAULT` pin, so the firmware cannot detect a short circuit and continues counting the pulse as executed.
 
-### Auxiliary Power Headers (`J5` & `J4`) — Unprotected
-- **`J5` (`V+` / `GND`, `12.3V` or `24.0V`):** Located **before** the `DRV8870`, with **no onboard fuse or series current limiter**. Because the `MT3608` is a non-isolated boost converter, there is a direct DC path from `+5V` through `L1` (`22 uH`) and `D1` (`SS34`) to `J5 V+`. Shorting `J5` draws continuous current straight from the `5V` USB input; unless the upstream USB supply trips promptly, `L1` and `D1` can overheat or be damaged.
+### Auxiliary Power Headers (`J4` and v2.5 `J5`) — Unprotected
+- **`J5` (`V+` / `GND`, `12.3V` or `24.0V`, present on `v2.5` only — removed on `v2.6`):** Located **before** the `DRV8870`, with **no onboard fuse or series current limiter**. Because the `MT3608` is a non-isolated boost converter, there is a direct DC path from `+5V` through `L1` (`22 uH`) and `D1` (`SS34`) to `J5 V+`. Shorting `J5` draws continuous current straight from the `5V` USB input; unless the upstream USB supply trips promptly, `L1` and `D1` can overheat or be damaged.
 - **`J4` (`5V` / `3V3` / `GND`):** Also carries no onboard fuse. Keep unused DNP headers unpopulated (or covered with insulating tape).
 
 ### Optional Hardware Current Limiting (`R8`) & Testing Notes
