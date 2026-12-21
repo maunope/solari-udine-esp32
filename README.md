@@ -90,6 +90,19 @@ solari-udine-esp32/
 - [Firmware Architecture & Flash Wear-Leveling](docs/ARCHITECTURE.md)
 - [Setup, Web UI, Offline Mode, PWM, REST API & Troubleshooting](docs/USAGE.md)
 
-## Disclaimer
+## Disclaimer & Electrical Safety
 
-This is a DIY hardware/firmware project. Always measure your clock coil resistance and verify the boost output voltage with a multimeter **before** connecting a vintage clock mechanism. Use at your own risk.
+> **IMPORTANT — Educational & Amateur Documentation Only**
+>
+> - **Design documentation provided "AS IS"**: All firmware, schematics, PCB layouts, Gerber files, BOMs, and 3D case models in this repository are shared solely for educational, experimental, and amateur purposes. They do **not** constitute a finished, certified commercial product (no CE, RED, FCC, UL, or RoHS certification).
+> - **Builder responsibility**: Anyone who manufactures, assembles, modifies, or operates this hardware assumes **sole and full responsibility** for electrical safety, thermal management, compliance with local regulations (including EMC/RoHS/radio rules), and any damage to vintage clock mechanisms or property.
+> - **Electrical warnings**: Power the board exclusively from a certified, double-insulated (**Class II**) external 5V USB power supply isolated from 230V AC mains. Protect the power input/coil circuit with an appropriately rated fuse. Always measure your clock coil DC resistance and verify the boost converter output voltage (max 24V DC) with a multimeter **before** connecting a vintage clock mechanism.
+
+## License
+
+This project uses separate open-source licenses for software and hardware:
+
+- **Firmware & Software** (`src/`, scripts): licensed under the **MIT License** — see [LICENSE-SOFTWARE](LICENSE-SOFTWARE) (and [LICENSE](LICENSE)).
+- **Hardware** (`kicad/`, `kicad-v2-pcba/`, `case/`, schematics, PCBs, Gerbers, BOM/CPL, 3D models): licensed under the **CERN Open Hardware Licence Version 2 - Permissive (CERN-OHL-P v2)** — see [LICENSE-HARDWARE](LICENSE-HARDWARE).
+
+Both licenses include explicit **AS IS** warranty disclaimers and limitations of liability.
