@@ -112,4 +112,4 @@ This project uses separate open-source licenses for software and hardware:
 - **Firmware & Software** (`src/`, `platformio.ini`, scripts): licensed under the **MIT License** (`MIT`) — see [LICENSE-SOFTWARE](LICENSE-SOFTWARE), [LICENSE](LICENSE), and [src/LICENSE.txt](src/LICENSE.txt).
 - **Hardware & 3D Enclosures** (`kicad/`, `kicad-v2-pcba/`, `case/`, `case-v2-pcba/` — schematics, PCBs, Gerbers, BOM/CPL, OpenSCAD & STL models): licensed under the **CERN Open Hardware Licence Version 2 - Permissive (`CERN-OHL-P-2.0`)** — see [LICENSE-HARDWARE](LICENSE-HARDWARE) and the per-folder `LICENSE.txt` files.
 
-Both licenses include explicit **AS IS** warranty disclaimers and limitations of liability. *(This notice is provided for informational purposes only and does not constitute legal advice.)*
+Both licenses include explicit **AS IS** warranty disclaimers and limitations of liability.
