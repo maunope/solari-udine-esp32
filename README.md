@@ -28,6 +28,8 @@ All-in-one single-side SMT board manufactured and verified on **JLCPCB Economic 
 
 > **Warning (v2.5 / v2.6 Short-Circuit Protection & PSU Sizing):** The coil output **`J2`** is protected by the `DRV8870` internal OCP (typ. `4.5 A`, hiccup retry), UVLO (`~6.4 V`), and thermal shutdown, though partial shorts can still sag the `5V` USB rail and the firmware has no `nFAULT` feedback. The unpopulated expansion pins on **`J4` (`5V`/`3V3`)** (and **`J5` (`V+`/`G`)** on earlier `v2.5` boards) have **no onboard fuse or limiter** — see [docs/HARDWARE.md](docs/HARDWARE.md#v25--v26-power-ratings--short-circuit-behavior) for datasheet current limits, PSU sizing, and optional `R8` current limiting.
 
+![v2.6 Full-SMT PCBA Layout](docs/images/pcba-v2.5-full-smt.png)
+
 ![v2.6 3D-Printable Snap-Fit Enclosure](case-v2-pcba/preview_3d.png)
 
 ### 2. v1.5 DIY Breakout PCB (`kicad/`, 84 × 36 mm) + 3D Enclosure (`case/`)
