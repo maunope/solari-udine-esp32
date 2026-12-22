@@ -15,6 +15,7 @@
 
 esp_err_t oled_init(void);
 bool oled_is_healthy(void);
+bool oled_is_powered_on(void);
 void oled_set_contrast(uint8_t contrast);
 void oled_set_power(bool on);
 

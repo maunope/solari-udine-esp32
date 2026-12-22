@@ -146,6 +146,7 @@ static esp_err_t handle_api_status(httpd_req_t *req) {
     cJSON_AddStringToObject(root, "clock_name", cs.clock_name);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000LL));
     cJSON_AddBoolToObject(root, "oled_healthy", oled_is_healthy());
+    cJSON_AddBoolToObject(root, "oled_on", oled_is_powered_on());
 
     cJSON *wifi = cJSON_AddObjectToObject(root, "wifi");
     cJSON_AddStringToObject(wifi, "state", wifi_state_to_str(ws.state));

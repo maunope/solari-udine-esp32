@@ -119,12 +119,6 @@ static const uint8_t k_font5x7[95][5] = {
     {0x10,0x08,0x08,0x10,0x08}, // '~'
 };
 
-static esp_err_t oled_send_cmd(uint8_t cmd) {
-    if (!s_oled_dev) return ESP_ERR_INVALID_STATE;
-    uint8_t buf[2] = { 0x00, cmd };
-    return i2c_master_transmit(s_oled_dev, buf, sizeof(buf), 100);
-}
-
 static esp_err_t oled_send_cmds(const uint8_t *cmds, size_t len) {
     if (!s_oled_dev) return ESP_ERR_INVALID_STATE;
     uint8_t buf[32];
@@ -225,6 +219,10 @@ bool oled_is_healthy(void) {
     return s_healthy;
 }
 
+bool oled_is_powered_on(void) {
+    return s_healthy && s_powered_on;
+}
+
 void oled_set_contrast(uint8_t contrast) {
     if (!s_healthy) return;
     uint8_t cmds[2] = { 0x81, contrast };
@@ -234,7 +232,13 @@ void oled_set_contrast(uint8_t contrast) {
 void oled_set_power(bool on) {
     if (!s_healthy || s_powered_on == on) return;
     s_powered_on = on;
-    oled_send_cmd(on ? 0xAF : 0xAE);
+    if (on) {
+        static const uint8_t cmds_on[] = { 0x8D, 0x14, 0xAF };
+        oled_send_cmds(cmds_on, sizeof(cmds_on));
+    } else {
+        static const uint8_t cmds_off[] = { 0xAE, 0x8D, 0x10 };
+        oled_send_cmds(cmds_off, sizeof(cmds_off));
+    }
 }
 
 void oled_clear(void) {

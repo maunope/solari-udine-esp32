@@ -37,7 +37,7 @@ Through-hole breakout carrier for off-the-shelf modules (**ESP32-C3 0.42" OLED**
 
 ![v1.5 Breakout PCB Layout](docs/images/pcb-v1.5-breakout.png)
 
-## Key Features (`v2.4.2` / `v1.4.2`)
+## Key Features (`v2.4.3` / `v1.4.3`)
 
 - **Web UI OTA Firmware Update & Automatic Rollback**: Dual `1.75 MB` OTA partition layout (`ota_0` / `ota_1`, preserving NVS and the `clock_state` ring-buffer at `0x1E0000`) with browser upload (`POST /api/ota`), board-target mismatch guard (`v1.x` vs `v2.x`), and ESP-IDF automatic rollback if a new image fails startup verification.
 - **Multi-Clock Unison (`Scatto Unisono`)**: Precision `:00.000` firing via `gettimeofday()`, automatic 15-minute SNTP resync (30-minute standard), automatic Light Sleep bypass (keeping the `40 MHz` quartz active while OLED Auto-Off still turns the screen off), and a `0-500 ms` fine mechanical delay to align different clock models to a single audible click.

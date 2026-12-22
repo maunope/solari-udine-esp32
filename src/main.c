@@ -366,6 +366,7 @@ void app_main(void) {
     bool qr_overlay = false;
     int64_t qr_start_us = 0;
     int64_t last_activity_us = esp_timer_get_time();
+    int64_t last_oled_activity_us = last_activity_us;
     int64_t last_oled_draw_us = 0;
     bool prev_btn_pressed = false;
     bool woke_offline_ap_this_press = false;
@@ -377,12 +378,14 @@ void app_main(void) {
         prev_btn_pressed = bstate.pressed;
 
         if (bstate.pressed) {
-            last_activity_us = esp_timer_get_time();
+            int64_t press_us = esp_timer_get_time();
+            last_activity_us = press_us;
+            last_oled_activity_us = press_us;
             oled_set_power(true);
             if (wifi_manager_is_suspended()) {
                 wifi_manager_resume();
                 qr_overlay = true;
-                qr_start_us = last_activity_us;
+                qr_start_us = press_us;
                 woke_offline_ap_this_press = true;
                 force_redraw = true;
             }
@@ -398,6 +401,7 @@ void app_main(void) {
                 qr_overlay = !qr_overlay;
                 qr_start_us = esp_timer_get_time();
                 last_activity_us = qr_start_us;
+                last_oled_activity_us = qr_start_us;
                 oled_set_power(true);
                 force_redraw = true;
                 ESP_LOGI(TAG, "Short press -> QR overlay %s", qr_overlay ? "ON" : "OFF");
@@ -447,16 +451,30 @@ void app_main(void) {
                     render_oled_ui(false, &bstate);
                 }
             } else {
+                // Decouple OLED auto-off from HTTP /api/status polling so open Web UI tabs
+                // never keep the physical OLED awake; only local triggers (boot, button,
+                // AP setup, brownout halt, active OTA) reset last_oled_activity_us.
+                bool ota_active = web_server_is_ota_in_progress();
+                if (ws.state == WIFI_STATE_AP_SETUP ||
+                    cs.run_state == CLOCK_STATE_BROWNOUT_HALT ||
+                    ota_active) {
+                    last_oled_activity_us = now_us;
+                }
+
+                int64_t oled_idle_s = (now_us - last_oled_activity_us) / 1000000LL;
+                bool oled_should_be_on = true;
                 if (cfg.oled_timeout_sec > 0 &&
                     ws.state != WIFI_STATE_AP_SETUP &&
                     cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
-                    !qr_overlay && !bstate.pressed) {
-                    oled_set_power(idle_s < cfg.oled_timeout_sec);
-                } else {
-                    oled_set_power(true);
+                    !ota_active && !qr_overlay && !bstate.pressed &&
+                    oled_idle_s >= cfg.oled_timeout_sec) {
+                    oled_should_be_on = false;
                 }
 
-                render_oled_ui(qr_overlay, &bstate);
+                oled_set_power(oled_should_be_on);
+                if (oled_should_be_on && !ota_active) {
+                    render_oled_ui(qr_overlay, &bstate);
+                }
 
                 if (cfg.offline_mode) {
                     // Turn off AP & OLED after idle timeout WITHOUT entering Light Sleep
@@ -477,11 +495,12 @@ void app_main(void) {
                            cs.clock_valid && cs.ntp_synced &&
                            cs.run_state != CLOCK_STATE_CATCHING_UP &&
                            cs.run_state != CLOCK_STATE_BROWNOUT_HALT &&
-                           !web_server_is_ota_in_progress() &&
+                           !ota_active &&
                            !bstate.pressed &&
                            idle_s >= cfg.sleep_timeout_sec) {
                     run_light_sleep_loop();
                     last_activity_us = esp_timer_get_time();
+                    last_oled_activity_us = last_activity_us;
                     qr_overlay = true;
                     qr_start_us = last_activity_us;
                     last_oled_draw_us = 0;
