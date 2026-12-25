@@ -2,7 +2,15 @@
 
 Minimalist, WiFi-connected (and standalone offline-capable) controller for electromechanical **Solari Udine** and compatible European slave flip clocks (e.g. Cifra 12, Dator, Boselli Icon 30, French 6V/12V/24V impulse clocks), built on **ESP32-C3** and native **ESP-IDF v5.5** (PlatformIO).
 
-Successor to [solariUdineAutoPilotArduino](https://github.com/maunope/solariUdineAutoPilotArduino), redesigned from scratch to eliminate external RTC, external EEPROM, and the 555 hardware timer while adding WiFi provisioning via OLED QR code, NTP + automatic DST, wear-leveled internal Flash persistence, ultrasonic 25 kHz PWM voltage scaling (6V/9V/12V/24V), offline pulse-only mode, brownout detection, and a mobile-friendly Web UI.
+> **Evolution of the Arduino-Based Project**
+>
+> This repository is the direct evolution of the original Arduino-based controller: **[maunope/solariUdineAutoPilotArduino](https://github.com/maunope/solariUdineAutoPilotArduino)**.
+>
+> While keeping the same core goal (driving vintage slave flip clocks reliably without modifying their original mechanics), this ESP32-C3 generation was redesigned from scratch to replace the discrete Arduino + external RTC + external EEPROM + 555 hardware timer architecture with a single integrated WiFi MCU, adding:
+> - **Automatic NTP timekeeping & POSIX DST** (no external RTC module or backup battery drift) plus a quartz-anchored **Offline Mode**;
+> - **Internal 128 KB wear-leveled Flash journal** (replacing the external EEPROM) with persist-before-pulse brownout protection;
+> - **Onboard OLED QR provisioning, mobile Web UI, Web OTA firmware updates, and Multi-Clock Unison** (`:00.000` synchronized clicks across multiple clocks);
+> - **Ultrasonic 25 kHz PWM voltage scaling** (`6V / 9V / 12V / 24V` from a single switchable boost stage) and a compact **JLCPCB Full-SMT PCBA + 3D-printable enclosure**.
 
 ## Web Interface
 
