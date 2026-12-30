@@ -85,10 +85,32 @@ solari-udine-esp32/
     └── USAGE.md            # First-time setup, offline mode, PWM, API & troubleshooting
 ```
 
-## Quick Start (PlatformIO)
+## Quick Start
+
+### Option 1: Precompiled Binaries (Recommended — No Build Tools Needed)
+
+Download the ready-to-flash `.bin` files built directly from source on the **[Releases](https://github.com/maunope/solari-udine-esp32/releases/latest)** page:
+
+| Hardware Edition | First-Time USB Flash (`0x0`) | Web UI OTA Update |
+| :--- | :--- | :--- |
+| **v1.5 DIY Breakout** (0.42" OLED + L293D) | `solari-udine-v1.5-esp32c3-oled-factory.bin` | `solari-udine-v1.5-esp32c3-oled-ota.bin` |
+| **v2.5 / v2.6 Full-SMT PCBA** (DRV8870 + 0.96" OLED) | `solari-udine-v2.6-esp32c3-pcba-factory.bin` | `solari-udine-v2.6-esp32c3-pcba-ota.bin` |
+
+- **From Browser (Chrome / Edge, zero install):** Open [Espressif esptool-js](https://espressif.github.io/esptool-js/), click **Connect**, set Flash Address to **`0x0`**, select the `*-factory.bin` for your board, and click **Program**.
+- **From Terminal (`esptool`):**
+  ```bash
+  # v1.5 DIY Breakout
+  esptool.py --chip esp32c3 write_flash 0x0 solari-udine-v1.5-esp32c3-oled-factory.bin
+
+  # v2.5 / v2.6 Full-SMT PCBA
+  esptool.py --chip esp32c3 write_flash 0x0 solari-udine-v2.6-esp32c3-pcba-factory.bin
+  ```
+- **Future Updates (OTA):** Upload the matching `*-ota.bin` directly from the Web UI (**System -> Firmware OTA Update**, with automatic rollback protection).
+
+### Option 2: Build from Source (PlatformIO)
 
 1. Open this folder in **VS Code** with the **PlatformIO IDE** extension installed (or use the `pio` CLI).
-2. Build and upload for your hardware edition:
+2. Build and upload for your hardware edition (`scripts/merge_bin.py` also generates `firmware-factory.bin` alongside `firmware.bin`):
    ```bash
    # v1.5 DIY Breakout (ESP32-C3 0.42" OLED + L293D)
    pio run -e esp32-c3-oled -t upload
@@ -96,6 +118,8 @@ solari-udine-esp32/
    # v2.5 / v2.6 Full-SMT PCBA (ESP32-C3-WROOM-02-N4 + DRV8870 + 0.96" OLED)
    pio run -e esp32-c3-v2-pcba -t upload
    ```
+
+### First-Time Hardware Calibration & WiFi Setup
 3. Before connecting your clock coil, measure its DC resistance with a multimeter and verify the output voltage:
    - **v2.5 / v2.6 PCBA**: Set `SW3` to `12V` (recommended starting point; use `50%` PWM in Web UI for `6V` coils) or `24V` only for high-resistance `24V` coils (`>= 80 Ohm`), and power via USB-C (a `5V / 2-3A` adapter is recommended for high-load `24V` pulses).
    - **v1.5 DIY Breakout**: Disconnect the ESP32-C3 USB-C, calibrate the MT3608 trimpot, and power via the MT3608 USB port.

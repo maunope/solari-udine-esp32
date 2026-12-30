@@ -1,0 +1,86 @@
+name: Build & Release Firmware
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build v1.5 (esp32-c3-oled) and v2.6 PCBA (esp32-c3-v2-pcba) firmware
+        run: pio run -e esp32-c3-oled -e esp32-c3-v2-pcba
+
+      - name: Package release binaries and checksums
+        run: |
+          mkdir -p dist
+          cp .pio/build/esp32-c3-oled/firmware-factory.bin    dist/solari-udine-v1.5-esp32c3-oled-factory.bin
+          cp .pio/build/esp32-c3-oled/firmware.bin            dist/solari-udine-v1.5-esp32c3-oled-ota.bin
+          cp .pio/build/esp32-c3-v2-pcba/firmware-factory.bin dist/solari-udine-v2.6-esp32c3-pcba-factory.bin
+          cp .pio/build/esp32-c3-v2-pcba/firmware.bin         dist/solari-udine-v2.6-esp32c3-pcba-ota.bin
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          ls -lh dist/
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: solari-udine-esp32-firmware
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ### Precompiled Firmware Binaries (`v1.5` DIY Breakout & `v2.5 / v2.6` Full-SMT PCBA)
+
+            | Hardware Edition | First-Time USB Flash (`0x0`) | Web UI OTA Update |
+            | :--- | :--- | :--- |
+            | **v1.5 DIY Breakout** (`esp32-c3-oled`, 0.42" OLED + L293D) | `solari-udine-v1.5-esp32c3-oled-factory.bin` | `solari-udine-v1.5-esp32c3-oled-ota.bin` |
+            | **v2.5 / v2.6 Full-SMT PCBA** (`esp32-c3-v2-pcba`, DRV8870 + 0.96" OLED) | `solari-udine-v2.6-esp32c3-pcba-factory.bin` | `solari-udine-v2.6-esp32c3-pcba-ota.bin` |
+
+            #### Quick First-Time Flash (No PlatformIO Needed)
+            - **Browser (Chrome / Edge):** Open [Espressif esptool-js](https://espressif.github.io/esptool-js/), connect to your ESP32-C3 over USB, set **Flash Address** to `0x0`, select the `*-factory.bin` matching your board, and click **Program**.
+            - **CLI (`esptool`):**
+              ```bash
+              # v1.5 DIY Breakout
+              esptool.py --chip esp32c3 write_flash 0x0 solari-udine-v1.5-esp32c3-oled-factory.bin
+
+              # v2.5 / v2.6 Full-SMT PCBA
+              esptool.py --chip esp32c3 write_flash 0x0 solari-udine-v2.6-esp32c3-pcba-factory.bin
+              ```
+
+            #### Future Updates via Web UI OTA
+            Open the Solari Web UI -> **System -> Firmware OTA Update** and upload the matching `*-ota.bin` file (includes automatic rollback safety).
+          files: |
+            dist/solari-udine-v1.5-esp32c3-oled-factory.bin
+            dist/solari-udine-v1.5-esp32c3-oled-ota.bin
+            dist/solari-udine-v2.6-esp32c3-pcba-factory.bin
+            dist/solari-udine-v2.6-esp32c3-pcba-ota.bin
+            dist/SHA256SUMS.txt
